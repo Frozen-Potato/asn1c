@@ -1,0 +1,67 @@
+
+-- OK: Everything is fine
+
+Module2701
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2701 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- The type of a row of a further object set may be the type of the first set
+-- with constraints of its own: the value has to satisfy them (X.682 10.19,
+-- 10.21).
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+
+E ::= ENUMERATED { x, y, z }
+Q ::= SEQUENCE { x INTEGER, y BOOLEAN OPTIONAL }
+L ::= SEQUENCE OF INTEGER
+H ::= CHOICE { a INTEGER, b BOOLEAN }
+R ::= Q (WITH COMPONENTS { x (0..5) })
+R2 ::= [5] R
+
+S1 CL ::= { {1 E} | {2 BOOLEAN} | {3 Q} | {4 L} | {5 H} | {6 Q} | {7 Q}
+		| {8 Q} | {9 L} }
+S3 CL ::= { {1 E (x|y)}
+		| {2 BOOLEAN}
+		| {3 Q (WITH COMPONENTS { x (0..5) })}
+		| {4 L (SIZE(1..2))}
+		| {5 H (WITH COMPONENTS { a (0..5) })}
+		| {6 Q (WITH COMPONENTS { ..., y PRESENT })}
+		| {7 R2}
+		| {8 R (WITH COMPONENTS { ..., x (3..9) })}
+		-- what an extensible constraint refuses is not known
+		| {9 L (SIZE(1..2), ...)} }
+
+T ::= SEQUENCE {
+	a CL.&id ({S1}) ({S3}),
+	v CL.&Type ({S1}{@a}) ({S3}{@a})
+}
+
+-- no value passes at the innermost level: random filling ends soon
+S11 CL ::= { {1 Q} }
+S31 CL ::= { {1 Q (WITH COMPONENTS { x (123456..123457) })} }
+D1 ::= SEQUENCE {
+	a CL.&id ({S11}) ({S31}),
+	v CL.&Type ({S11}{@a}) ({S31}{@a})
+}
+S12 CL ::= { {1 D1} }
+S32 CL ::= { {1 D1 (WITH COMPONENTS { ..., a (1) })} }
+D2 ::= SEQUENCE {
+	a CL.&id ({S12}) ({S32}),
+	v CL.&Type ({S12}{@a}) ({S32}{@a})
+}
+S13 CL ::= { {1 D2} }
+S33 CL ::= { {1 D2 (WITH COMPONENTS { ..., a (1) })} }
+D3 ::= SEQUENCE {
+	a CL.&id ({S13}) ({S33}),
+	v CL.&Type ({S13}{@a}) ({S33}{@a})
+}
+S14 CL ::= { {1 D3} }
+S34 CL ::= { {1 D3 (WITH COMPONENTS { ..., a (1) })} }
+D4 ::= SEQUENCE {
+	a CL.&id ({S14}) ({S34}),
+	v CL.&Type ({S14}{@a}) ({S34}{@a})
+}
+
+END

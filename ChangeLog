@@ -1205,6 +1205,59 @@
       names differ only in case, so that one overwrites the other on Windows
       and macOS (Boolean.h and BOOLEAN.h). The files are as before
       (KNOWN-ISSUES row 583). Test: check-2691.
+    * Changed: C and Go: a further table constraint of a component is also
+      checked where the type of the row is written in the object and used
+      nowhere else, and where the row adds constraints to a constructed or
+      ENUMERATED type (WITH COMPONENTS, SIZE, listed enumerators). Values
+      which passed are refused (X.682 10.19, 10.20; KNOWN-ISSUES row 874).
+      No encoding changes. Tests: check-2700, check-2701.
+    * Fixed: skeletons: asn_random_fill() of nested types with table
+      constraints which no value satisfies took a time which grew with each
+      level; the number of attempts is bounded for the whole fill now. Test:
+      check-2701.
+    * Changed: asn1fix: a parameterized definition which refers to a name
+      that its module neither defines nor imports is refused; the name was
+      taken from the module which uses the definition (X.680 14.4;
+      KNOWN-ISSUES row 741). A definition which nothing uses is refused too,
+      although go.30 and go.31 accepted it. Test: check-2710.
+    * Fixed: asn1fix: an object which the body of a parameterized object set
+      names is the one of its module. A valid module was refused, or an
+      object of the same name in the using module was taken, so that values
+      were checked against the wrong object (X.680 13.19, 14.4; KNOWN-ISSUES
+      row 1004). Test: check-2716.
+    * Fixed: asn1fix: a value which the module of a parameterized object set
+      imports was not found where another module uses the set (KNOWN-ISSUES
+      row 1006). Test: check-2715.
+    * Changed: asn1fix: a warning where a name in the body of a
+      parameterized definition is taken from the using module and cannot be
+      refused surely (X.680 14.4; KNOWN-ISSUES row 1005). Test: check-2717.
+    * Fixed: asn1fix: a parameterized object with an enumerator, a named
+      number or a value of an ENUMERATED type in a setting was refused where
+      another module uses it (X.680 19.12, 20.11; KNOWN-ISSUES row 1007).
+      Test: check-2718.
+    * Changed: C and Go: what a parameterized object or object set writes
+      has the tag default of its own module, also where another module uses
+      it (X.680 13.3, 31.2.7; KNOWN-ISSUES row 1012). BER, DER and CER
+      encodings change where the two modules have different tag defaults:
+      generate the code of both ends again. A set whose actual parameter
+      writes a tag or a list of components is encoded as before, with a
+      warning. Tests: check-2722, check-2723.
+    * Fixed: asn1c refused a valid module where a tag number is a dummy
+      reference and the actual parameter is a value with the name of a dummy
+      reference (X.683 9.7, 9.8; KNOWN-ISSUES row 1008). Test: check-2720.
+    * Fixed: the generated C of a tag number above 2^63-1 did not compile
+      (KNOWN-ISSUES row 1009). Test: check-2720.
+    * Fixed: asn1c refused a brace in a string or comment in the body of a
+      parameterized object set (X.680 12.6, 12.14; KNOWN-ISSUES row 1013).
+      Test: 2724.
+    * Fixed: unber wrote past its buffer for more than 32 tag and length
+      octets (X.690 8.1.3.5; KNOWN-ISSUES row 1010). Test: check-2721.
+    * Changed: unber: a file which ends inside of a tag or length is an
+      error (KNOWN-ISSUES row 1011). Test: check-2721.
+    * Fixed: skeletons: asn_random_fill() gave values which
+      asn_check_constraints() refuses where EXCEPT takes values out of an
+      ENUMERATED, BOOLEAN, INTEGER or string type, as E (ALL EXCEPT y)
+      (KNOWN-ISSUES rows 1002 and 1014). Test: check-2702.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

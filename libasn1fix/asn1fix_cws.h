@@ -57,4 +57,11 @@ int asn1f_value_is_none_of(arg_t *arg, asn1p_expr_t *type,
                            const asn1p_value_t *v,
                            const asn1p_constraint_t *values);
 
+/* The names of parameterized definitions are their module's (X.680 14.4) */
+int asn1f_check_body_names(arg_t *arg);
+
+/* Warns of names which an instance takes from the module using def */
+void asn1f_tell_body_names(arg_t *arg, asn1p_expr_t *def,
+                           asn1p_module_t *there);
+
 #endif	/* ASN1FIX_CLASS_WITH_SYNTAX_H */

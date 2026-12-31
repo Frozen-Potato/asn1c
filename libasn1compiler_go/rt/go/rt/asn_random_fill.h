@@ -186,11 +186,18 @@ size_t asn_random_fill_outer_row(const asn_random_fill_ctx_t *ctx);
 /* Whether another draw of a value with table constraints may be made: their
  * number is bounded over all levels of a fill */
 int asn_random_fill_retry(asn_random_fill_ctx_t *ctx);
+int asn_random_fill_again(asn_random_fill_ctx_t *ctx);
 /* Whether no simple value of the alternative passes the further table check
  * with that selected row, as recorded before (add records it) */
 int asn_random_fill_unfit(asn_random_fill_ctx_t *ctx, const void *check,
                           unsigned alternative, unsigned row, int add);
 /* The values drawn next are replaced: not drawn again to be in the tables */
+size_t asn_random_fill_fit_begin(asn_random_fill_ctx_t *ctx);
+void asn_random_fill_fit_end(asn_random_fill_ctx_t *ctx, size_t before,
+                             int found);
+int asn_random_fill_fit_draw(asn_random_fill_ctx_t *ctx,
+                             const struct asn_TYPE_descriptor_s *td,
+                             void **sptr, size_t max_length);
 void asn_random_fill_replaced(asn_random_fill_ctx_t *ctx, int replaced);
 
 asn_random_fill_ctx_t *asn_random_fill_ctx(

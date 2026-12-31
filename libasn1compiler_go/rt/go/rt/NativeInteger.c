@@ -640,5 +640,27 @@ NativeInteger_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
     }
 
     *st = value;
+
+    /* A named value which the constraint refuses (EXCEPT, X.680 50): one of
+     * those which it permits, each equally likely */
+    if(find_inside_map) {
+        asn_constr_check_f *check =
+            (constraints && constraints->general_constraints)
+                ? constraints->general_constraints
+                : td->encoding_constraints.general_constraints;
+        if(check && check(td, st, 0, 0)) {
+            size_t i, n = 0, k = 0;
+            for(i = 0; i < emap_len; i++) {
+                *st = emap[i].nat_value;
+                if(!check(td, st, 0, 0)) n++;
+            }
+            if(n) k = (size_t)asn_random_between(1, n);
+            for(i = 0; k && i < emap_len; i++) {
+                *st = emap[i].nat_value;
+                if(!check(td, st, 0, 0)) k--;
+            }
+        }
+    }
+
     return result_ok;
 }

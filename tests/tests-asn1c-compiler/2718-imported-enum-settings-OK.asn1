@@ -1,0 +1,83 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2718
+
+-- Enumerators, named numbers and named bits in the settings of a
+-- parameterized object or object set which another module uses
+-- (X.680 19, 20.3, 20.11, 22; X.681 11.7).
+
+ModuleEnumSettings
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2718 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS CL, po, Ps, pr FROM ModuleEnumSettingsDefined;
+
+-- the same names with other meanings
+E ::= ENUMERATED { green(0), red(1), blue(2) }
+red INTEGER ::= 1
+five INTEGER ::= 1
+blue INTEGER ::= 1
+ve INTEGER ::= 1
+
+Set CL ::= { po{1} | Ps{2} | pr{3} }
+
+PDU ::= SEQUENCE {
+	a	CL.&id ({Set}),
+	e	CL.&e ({Set}{@a}) OPTIONAL,
+	i	CL.&i ({Set}{@a}) OPTIONAL,
+	t	CL.&t ({Set}{@a}) OPTIONAL,
+	n	CL.&n ({Set}{@a}) OPTIONAL,
+	b	CL.&b ({Set}{@a}) OPTIONAL,
+	d	CL.&d ({Set}{@a}) OPTIONAL
+}
+
+END
+
+ModuleEnumSettingsDefined
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2718 1 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS T3 FROM ModuleEnumSettingsThird;
+
+CL ::= CLASS {
+	&id	INTEGER UNIQUE,
+	&e	E OPTIONAL,
+	&i	ENUMERATED { low(7), high(3) } OPTIONAL,
+	&t	T3 OPTIONAL,
+	&n	N OPTIONAL,
+	&b	B OPTIONAL,
+	&d	E DEFAULT green
+} WITH SYNTAX { ID &id [ENUM &e] [IN &i] [THIRD &t] [NUM &n] [BITS &b] [DFL &d] }
+
+E ::= ENUMERATED { red(5), green(2), blue(9) }
+N ::= INTEGER { five(55), six(66) }
+B ::= BIT STRING { x(1), z(4) }
+
+-- X.680 20.11: in a field of type E "red" is the enumerator
+red E ::= green
+five INTEGER ::= 1
+ve E ::= blue
+vn INTEGER ::= 17
+
+po{INTEGER:p} CL ::= { ID p ENUM red IN high THIRD off NUM five BITS { z } DFL red }
+Ps{INTEGER:p} CL ::= { { ID p ENUM red IN low THIRD on NUM six BITS { x } } }
+pr{INTEGER:p} CL ::= { ID p ENUM ve NUM vn }
+
+END
+
+ModuleEnumSettingsThird
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2718 2 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+T3 ::= ENUMERATED { on(4), off(1) }
+
+END

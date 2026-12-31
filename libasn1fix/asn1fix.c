@@ -336,6 +336,9 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 	/* before any lookup in an IMPORTS clause */
 	asn1f_resolve_imports(&arg);
 
+	/* before any instance is made of a parameterized definition */
+	if(asn1f_check_body_names(&arg)) fatals++;
+
 	/* "[n]" is "[7]" from here on (X.680 31.2.1) */
 	ret = 0;
 	TQ_FOR(arg.mod, &asn->modules, mod_next) {
@@ -749,9 +752,13 @@ check_written_expr(arg_t *arg, const asn1p_expr_t *expr, struct versions *v) {
 	for(n = 0; n <= expr->tag.inner_count; n++) {
 		struct asn1p_type_tag_s tag = asn1p_tag_nth(&expr->tag, n);
 		if(tag.tag_class != TC_UNIVERSAL) continue;
+		/* (a number which is a reference is not known yet) */
 		WARNING("[UNIVERSAL %s] at line %d: only the types of "
 			"X.680 have tags of class UNIVERSAL (X.680 31.2.5)",
-			asn1p_itoa(tag.tag_value), expr->_lineno);
+			tag.number_ref
+				? asn1f_printable_value(tag.number_ref)
+				: asn1p_itoa(tag.tag_value),
+			expr->_lineno);
 		ret = 1;
 	}
 

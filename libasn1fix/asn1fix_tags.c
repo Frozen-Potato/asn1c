@@ -335,6 +335,14 @@ resolve_tag_ref(asn1p_expr_t *expr, struct asn1p_value_s **number_ref,
 	return -1;
 }
 
+int
+asn1f_resolve_actual_tag_number(asn1p_expr_t *expr,
+				struct asn1p_value_s **number_ref,
+				asn1c_integer_t *tag_value, void *arg) {
+	struct resolve_key key = {arg, NULL};
+	return resolve_tag_ref(expr, number_ref, tag_value, &key);
+}
+
 /* The module of the text which was parsed is gone: it stands for expr's */
 static int
 rehome_tag_ref(asn1p_expr_t *expr, struct asn1p_value_s **number_ref,

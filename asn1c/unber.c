@@ -232,7 +232,8 @@ static pd_code_e
 process_deeper(const char *fname, FILE *fp, size_t *offset, int level,
                ssize_t limit, ber_tlv_len_t *frame_size,
                ber_tlv_len_t effective_size, int expect_eoc) {
-    unsigned char tagbuf[32];
+    /* a tag of 10 octets and a length of 127 (X.690 8.1.3.5) fit */
+    unsigned char tagbuf[160];
     ssize_t tblen = 0;
     pd_code_e pdc = PD_FINISHED;
     ber_tlv_tag_t tlv_tag;
@@ -259,7 +260,8 @@ process_deeper(const char *fname, FILE *fp, size_t *offset, int level,
         /* Get the next byte from the input stream */
         ch = fgetc(fp);
         if(ch == -1) {
-            if(limit > 0 || expect_eoc) {
+            /* (tblen: the file ends inside of a tag or length) */
+            if(limit > 0 || expect_eoc || tblen) {
                 fprintf(stderr,
                         "%s: Unexpected end of file (TL)"
                         " at %zu\n",
@@ -270,6 +272,12 @@ process_deeper(const char *fname, FILE *fp, size_t *offset, int level,
             }
         }
 
+        /* (padded tag numbers, X.690 8.1.2.4.2 c) */
+        if(tblen >= (ssize_t)sizeof(tagbuf)) {
+            fprintf(stderr, "%s: Too long TL sequence at %zu\n",
+                    fname, *offset);
+            return PD_FAILED;
+        }
         tagbuf[tblen++] = ch;
 
         /*

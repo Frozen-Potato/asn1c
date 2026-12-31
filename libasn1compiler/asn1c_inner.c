@@ -1103,6 +1103,105 @@ oc_constrained(struct oc *oc, asn1p_expr_t *e) {
 }
 
 /*
+ * oc_extensible(), where "..." first in WITH COMPONENTS is not an extension
+ * marker: it makes a partial specification (X.680 51.8.7).
+ */
+static int
+oc_definition_extensible(const asn1p_constraint_t *ct) {
+	unsigned int i;
+
+	if(!ct) return 0;
+	if(ct->type == ACT_EL_EXT) return 1;
+	for(i = 0; i < ct->el_count; i++) {
+		if(ct->type == ACT_CT_WCOMPS && ct->elements[i]->type == ACT_EL_EXT)
+			continue;
+		if(oc_definition_extensible(ct->elements[i])) return 1;
+	}
+	return 0;
+}
+
+/* Is a constraint of `e`, or of a type it is defined from to `term`, so? */
+static int
+oc_chain_extensible(struct oc *oc, asn1p_expr_t *e, const asn1p_expr_t *term) {
+	int i;
+
+	for(i = 0; i < 100 && e && e != term; i++) {
+		if(oc_definition_extensible(e->combined_constraints
+					    ? e->combined_constraints
+					    : e->constraints))
+			return 1;
+		e = e->expr_type == A1TC_REFERENCE && !e->rhs_pspecs
+			? oc_referred(oc->arg, e) : NULL;
+	}
+	return 0;
+}
+
+/*
+ * The constraints which a constructed or ENUMERATED type of a row adds to the
+ * definition `term` which it shares with the value "v" (X.682 10.20): the
+ * value is held in the same C type, so their checks can be made.  A type which
+ * has a name is checked by its descriptor, a type written in an object by
+ * functions of its own.  What an extensible constraint refuses is not known.
+ */
+static char *
+oc_definition_test(struct oc *oc, asn1p_expr_t *type, asn1p_expr_t *term) {
+	arg_t tmp = *oc->arg;
+	arg_t *arg = oc->arg;	/* of OUT() */
+	asn1p_expr_t *e = type, *from = NULL;
+	char *test = NULL, *one, *both;
+	int i;
+
+	for(i = 0; i < 100 && e && e != term; i++) {
+		asn1p_constraint_t *c = e->combined_constraints
+			? e->combined_constraints : e->constraints;
+		int named = from && !e->parent_expr && oc_constrained(oc, e)
+			&& !oc_chain_extensible(oc, e, term);
+
+		one = NULL;
+		if(named) {
+			char *name;
+			tmp.expr = from;
+			name = e_dup(asn1c_type_name(&tmp, from, TNF_SAFE));
+			GEN_INCLUDE(asn1c_type_name(&tmp, from, TNF_INCLUDE));
+			OUT("extern asn_TYPE_descriptor_t asn_DEF_%s;\n", name);
+			one = asn1c_strprintf("(fill ? asn_inner_fill(\n"
+				"\t\t\t&asn_DEF_%s, v, asn_DEF_%s.encoding_constraints"
+				".general_constraints, 0)\n\t\t: (void)0,\n"
+				"\t\t!asn_DEF_%s.encoding_constraints"
+				".general_constraints(&asn_DEF_%s, v, 0, 0))",
+				name, name, name, name);
+			free(name);
+		} else if(c && !oc_definition_extensible(c)) {
+			char check[64];
+			const char *inner;
+			tmp.expr = e;
+			snprintf(check, sizeof(check), "asn_contained_%d",
+				 inner_counter++);
+			asn1c_emit_value_check(&tmp, e, c, check);
+			inner = asn1c_inner_emit(&tmp, e, check);
+			if(!inner) inner = check;
+			one = asn1c_strprintf("(fill ? asn_inner_fill(vtd, v, "
+				"%s, 0) : (void)0,\n\t\t!%s(vtd, v, 0, 0))",
+				inner, inner);
+		}
+		if(one) {
+			both = test ? asn1c_strprintf("%s && %s", test, one)
+				    : one;
+			if(test) { free(test); free(one); }
+			test = both;
+		}
+		if(named) return test;	/* it checks the rest */
+		from = e;
+		e = e->expr_type == A1TC_REFERENCE && !e->rhs_pspecs
+			? oc_referred(oc->arg, e) : NULL;
+	}
+	if(e != term)
+		oc->unchecked = "another constructed or ENUMERATED type, or "
+			"one with a constraint";
+	return test;
+}
+
+/*
  * oc_type() where the type of the value is known: a value of the type of the
  * row is a value of `type` (and is the value `value`) or not.  Tags and the
  * constraints of the row do not change what the values are.  "0" where no
@@ -1113,7 +1212,6 @@ static char *
 oc_alt_type(struct oc *oc, asn1p_expr_t *type, asn1p_expr_t *term,
 	    const asn1p_value_t *value, const asn1p_module_t *writer) {
 	asn1p_expr_t *aterm = term_of(oc->arg, oc->alt);
-	const asn1p_constraint_t *ct = NULL;
 	asn1p_expr_t *e = type;
 	char *a = NULL, *b = NULL, *both;
 	int i;
@@ -1156,7 +1254,6 @@ oc_alt_type(struct oc *oc, asn1p_expr_t *type, asn1p_expr_t *term,
 	for(i = 0; i < 100 && e; i++) {
 		const asn1p_constraint_t *c = e->combined_constraints
 			? e->combined_constraints : e->constraints;
-		if(c && !ct) ct = c;
 		if(c && !oc_extensible(c)
 		   && !((term->expr_type & ASN_CONSTR_MASK)
 			|| term->expr_type == ASN_BASIC_ENUMERATED)) {
@@ -1170,10 +1267,11 @@ oc_alt_type(struct oc *oc, asn1p_expr_t *type, asn1p_expr_t *term,
 	}
 	if((term->expr_type & ASN_CONSTR_MASK)
 	   || term->expr_type == ASN_BASIC_ENUMERATED) {
-		/* one definition: its values, whatever their constraints */
-		if(term != aterm || value || (ct && type != term))
-			oc->unchecked = "another constructed or ENUMERATED "
-				"type, or one with a constraint";
+		/* one definition: its values, and what constraints add */
+		if(term == aterm && !value)
+			return oc_definition_test(oc, type, term);
+		oc->unchecked = "another constructed or ENUMERATED type, or "
+			"one with a constraint";
 		return NULL;
 	}
 	if(value) {

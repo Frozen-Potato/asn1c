@@ -2579,9 +2579,30 @@ INTEGER_random_fill(const asn_TYPE_descriptor_t *td, void **sptr,
             ASN_STRUCT_FREE(*td, st);
         }
         return result_failed;
-    } else {
-        *sptr = st;
-        result_ok.length = st->size;
-        return result_ok;
     }
+
+    /* A named value which the constraint refuses (EXCEPT, X.680 50): one of
+     * those which it permits, each equally likely */
+    if(find_inside_map) {
+        asn_constr_check_f *check =
+            (constraints && constraints->general_constraints)
+                ? constraints->general_constraints
+                : td->encoding_constraints.general_constraints;
+        if(check && check(td, st, 0, 0)) {
+            size_t i, n = 0, k = 0;
+            for(i = 0; i < emap_len; i++) {
+                if(asn_imax2INTEGER(st, emap[i].nat_value)) break;
+                if(!check(td, st, 0, 0)) n++;
+            }
+            if(n) k = (size_t)asn_random_between(1, n);
+            for(i = 0; k && i < emap_len; i++) {
+                if(asn_imax2INTEGER(st, emap[i].nat_value)) break;
+                if(!check(td, st, 0, 0)) k--;
+            }
+        }
+    }
+
+    *sptr = st;
+    result_ok.length = st->size;
+    return result_ok;
 }

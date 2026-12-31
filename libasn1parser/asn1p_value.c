@@ -706,6 +706,12 @@ asn1p_text_blank_comments(char *text, size_t size) {
 				}
 				text[i] = ' ';
 			}
+		} else if(c == '/' && n == '*' && i + 3 < size
+			  && text[i + 2] == '\001' && text[i + 3] == '\002') {
+			/* ASN1F_DEFAULTS_KEPT of libasn1fix: it is read later */
+			for(i += 3; i + 1 < size
+			    && (text[i] != '*' || text[i + 1] != '/'); i++) {}
+			i += 2;
 		} else if(c == '/' && n == '*') {
 			int depth = 0;
 			found = 1;

@@ -833,6 +833,14 @@ TESTS += check-src/check-2629.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
 TESTS += check-src/check-2680.-fcompound-names.-gen-OER.-gen-PER.-gen-JER.c
 TESTS += check-src/check-2681.-fcompound-names.-gen-OER.-gen-PER.-gen-JER.c
 TESTS += check-src/check-2690.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2700.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2701.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2702.-fcompound-names.-gen-PER.-gen-OER.-gen-JER.c
+TESTS += check-src/check-2715.-fcompound-names.c
+TESTS += check-src/check-2716.-fcompound-names.c
+TESTS += check-src/check-2718.-fcompound-names.c
+TESTS += check-src/check-2720.-fcompound-names.-gen-OER.-gen-PER.-gen-JER.c
+TESTS += check-src/check-2722.-fcompound-names.-gen-OER.-gen-PER.-gen-JER.c
 endif
 
 EXTRA_DIST =    \

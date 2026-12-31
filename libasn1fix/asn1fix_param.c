@@ -1,4 +1,5 @@
 #include "asn1fix_internal.h"
+#include "asn1fix_cws.h"
 #include "asn1fix_retrieve.h"
 #include <asn1print.h>
 #include "asn1fix_crange.h"
@@ -905,6 +906,9 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		rhs_pspecs->_lineno, expr->Identifier,
 		expr->specializations.pspecs_count);
 
+	asn1f_tell_body_names(arg, expr,
+		arg->expr && arg->expr->module ? arg->expr->module : arg->mod);
+
 	rarg.resolver = resolve_expr;
 	rarg.arg = arg;
 	rarg.original_expr = expr;
@@ -1591,10 +1595,9 @@ substitute_tag_number(asn1p_expr_t *expr, struct asn1p_value_s **number_ref,
 		      asn1c_integer_t *tag_value, void *key) {
 	resolver_arg_t *rarg = key;
 	asn1p_expr_t *target;
+	arg_t *arg = rarg->arg;
 	asn1p_value_t *copy;
 
-	(void)expr;
-	(void)tag_value;
 	if((*number_ref)->type != ATV_REFERENCED) return 0;
 	target = find_target_specialization_byref(
 		rarg, (*number_ref)->value.reference);
@@ -1605,7 +1608,10 @@ substitute_tag_number(asn1p_expr_t *expr, struct asn1p_value_s **number_ref,
 	if(copy->type == ATV_REFERENCED && !copy->value.reference->module)
 		copy->value.reference->module = target->module;
 	*number_ref = copy;
-	return 0;
+	/* now: its name may be that of a dummy (X.683 9.7, 9.8) */
+	return WITH_MODULE(target->module,
+		asn1f_resolve_actual_tag_number(expr, number_ref, tag_value,
+						arg));
 }
 
 /*
@@ -2618,8 +2624,9 @@ append_value_text(char **out, size_t *len, size_t *cap, const asn1p_value_t *v) 
 	char *q;
 	switch(v->type) {
 	case ATV_INTEGER:
+		/* an enumerator stays its name: a number is none (X.680 20.8) */
 		snprintf(tmp, sizeof(tmp), "%s", asn1p_itoa(v->value.v_integer));
-		t = tmp;
+		t = v->enum_name ? v->enum_name : tmp;
 		break;
 	case ATV_NULL: t = "NULL"; break;
 	case ATV_TRUE: t = "TRUE"; break;
@@ -3010,6 +3017,8 @@ fail:
  */
 /* the module whose text a value is being written into */
 static asn1p_module_t *g_dest_mod;
+/* The identifiers of the object text which localize_text() reads, or NULL */
+static const uint8_t *g_text_identifiers;
 
 
 static asn1p_expr_t *
@@ -3017,7 +3026,9 @@ lookup_value_in_scope(arg_t *arg, asn1p_module_t *mod, const char *name) {
 	int hops;
 	for(hops = 0; mod && hops < 10; hops++) {
 		asn1p_expr_t *ex = asn1f_lookup_in_module(mod, name);
-		if(ex) return ex;
+		/* an enumerator or a named number is no reference of the
+		 * module (X.680 19.12, 20.11): the word stays as written */
+		if(ex && ex->expr_type != A1TC_UNIVERVAL) return ex;
 		mod = asn1f_lookup_in_imports(arg, mod, name);
 	}
 	return NULL;
@@ -3038,6 +3049,9 @@ is_object(arg_t *arg, const asn1p_expr_t *v) {
 }
 
 /* 0: no value assignment of that name, 1: literal text appended, -1: refused */
+static const asn1p_expr_t *enumerator_of(const asn1p_expr_t *type,
+                                         const char *name);
+
 static int
 scope_literal(struct lt_ctx *c, const char *name, size_t nl, char **out,
               size_t *len, size_t *cap, asn1p_value_t **vout) {
@@ -3086,6 +3100,26 @@ scope_literal(struct lt_ctx *c, const char *name, size_t nl, char **out,
 		                           r->components[0].name);
 		if(!nx || nx->meta_type != AMT_VALUE || nx->lhs_params) break;
 		ex = nx;
+	}
+	/* "v E ::= blue": the enumerator is what another module can write */
+	if(!vout && ex->value && ex->value->type == ATV_REFERENCED
+	   && !ex->value->pspecs && ex->value->value.reference->comp_count == 1) {
+		const char *word = ex->value->value.reference->components[0].name;
+		const asn1p_expr_t *t = WITH_MODULE(ex->module,
+			asn1f_find_terminal_type(arg, ex));
+		if(t && t->expr_type == ASN_BASIC_ENUMERATED
+		   && enumerator_of(t, word)) {
+			const size_t n = strlen(word);
+			if(*len + n + 2 > *cap) {
+				char *p = realloc(*out, *cap = (*len + n) * 2 + 64);
+				if(!p) { free(nm); return -1; }
+				*out = p;
+			}
+			memcpy(*out + *len, word, n + 1);
+			*len += n;
+			free(nm);
+			return 1;
+		}
 	}
 	if(!ex->value || ex->value->type == ATV_UNPARSED
 	   || ex->value->type == ATV_REFERENCED
@@ -3311,6 +3345,8 @@ lt_value_token(struct lt_ctx *c, size_t s, size_t e, enum lt_mode mode,
 	}
 	if(j < e && !(j + 1 < e && t[j] == '.' && t[j + 1] == '&'))
 		return 0;			/* name(1) and the like */
+	/* that of a field of the class, as its syntax tells */
+	if(g_text_identifiers && g_text_identifiers[s]) return 0;
 	{
 		/* an enumerator, a named number or a named bit of the type */
 		asn1p_expr_t *tt = lt_terminal(c, type), *nm;
@@ -3810,6 +3846,37 @@ body_name_mark(arg_t *arg, const asn1p_expr_t *tmpl, const asn1p_expr_t *cls,
 			tmpl->module->ModuleName) < (int)size;
 }
 
+/*
+ * Puts the ASN1F_DEFAULTS mark on the text "v" of an object of "tmpl" which
+ * is read in another module, where the two tag defaults differ for it
+ * (X.680 31.2.7, 13.3).
+ */
+static int
+mark_object_defaults(arg_t *arg, asn1p_value_t *v, asn1p_expr_t *tmpl) {
+	const char *text = (const char *)v->value.string.buf;
+	const size_t n = (size_t)v->value.string.size;
+	const char *m = tmpl->module->ModuleName;
+	const asn1p_expr_t *cls = WITH_MODULE(tmpl->module,
+		asn1f_find_terminal_type(arg, tmpl));
+	int tags, lists;
+	size_t size;
+	char *p;
+
+	if(!cls || cls->meta_type != AMT_OBJECTCLASS || !n || text[0] != '{')
+		return 0;
+	asn1f_count_defaulted(text, n, &tags, &lists);
+	if(!asn1f_defaults_differ(tmpl->module, g_dest_mod, tags, lists))
+		return 0;
+	size = n + strlen(ASN1F_DEFAULTS) + strlen(m) + 3;
+	p = malloc(size);
+	if(!p) return -1;
+	v->value.string.size = snprintf(p, size, "{%s%s*/%s",
+		ASN1F_DEFAULTS, m, text + 1);
+	free(v->value.string.buf);
+	v->value.string.buf = (uint8_t *)p;
+	return 0;
+}
+
 static void
 bake_actuals(arg_t *arg, int cross, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 	const char *b = (const char *)v->value.string.buf;
@@ -3938,8 +4005,21 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 		i = j;
 	}
 	out[len] = '\0';
-	/* an object: the types of its text belong to the template's module */
-	if(marks && tmpl->meta_type == AMT_VALUE && out[0] == '{') {
+	/*
+	 * An object: the types of its text belong to the template's module.
+	 * Without names to mark, only where no actual writes a tag or a list.
+	 */
+	int defaults = marks != NULL;
+	if(!defaults && tmpl && tmpl->meta_type == AMT_VALUE && g_dest_mod
+	   && tmpl->module != g_dest_mod) {
+		int tags, lists, t2, l2;
+		asn1f_count_defaulted(b, n, &tags, &lists);
+		asn1f_count_defaulted(out, len, &t2, &l2);
+		defaults = t2 <= tags && l2 <= lists
+			&& asn1f_defaults_differ(tmpl->module, g_dest_mod,
+						 tags, lists);
+	}
+	if(defaults && tmpl->meta_type == AMT_VALUE && out[0] == '{') {
 		asn1p_expr_t *cls = WITH_MODULE_NAMESPACE(tmpl->module, ns,
 			asn1f_find_terminal_type_ex(arg->asn, ns, tmpl));
 		const char *m = tmpl->module->ModuleName;
@@ -4108,9 +4188,17 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 				mode = LT_OID;
 			else if(term && term->expr_type == ASN_BASIC_BIT_STRING)
 				mode = LT_SKIP;
+			uint8_t *identifiers = tmpl
+				? asn1f_template_identifiers(arg, tmpl,
+					(const char *)copy->value.string.buf,
+					(size_t)copy->value.string.size, NULL, NULL)
+				: NULL;
+			g_text_identifiers = identifiers;
 			loc = localize_text(arg, mt, copy->charlist_actuals, mode, term,
 				(const char *)copy->value.string.buf,
 				(size_t)copy->value.string.size, &nn);
+			g_text_identifiers = NULL;
+			free(identifiers);
 			if(!loc) {
 				asn1p_value_free(copy);
 				return -1;
@@ -4118,6 +4206,16 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			free(copy->value.string.buf);
 			copy->value.string.buf = (uint8_t *)loc;
 			copy->value.string.size = (int)nn;
+		}
+		/*
+		 * A named object of a template which uses none of its dummies:
+		 * its types too have the template's defaults (X.680 31.2.7).
+		 */
+		if(cross && copy->type == ATV_UNPARSED && !copy->charlist_actuals
+		   && arg->expr && arg->expr->meta_type == AMT_VALUE
+		   && arg->expr->value == v && mark_object_defaults(arg, copy, inst)) {
+			asn1p_value_free(copy);
+			return -1;
 		}
 		if(copy->type == ATV_UNPARSED && copy->charlist_actuals)
 			bake_actuals(arg, mt != arg->mod || arg->mod != g_dest_mod, copy,

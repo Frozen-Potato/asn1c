@@ -986,9 +986,8 @@ OPEN_TYPE_candidate(unsigned i, char *buf, size_t size) {
 /*
  * Random filling: a value of an open type which the constraints of the types
  * in a further table constraint refuse (X.682 10.20) is replaced by one which
- * passes, when a simple one does. No type with such a check is constructed,
- * so nothing is filled again below. Returns -1 when none does: the value is
- * gone then, and is filled once more.
+ * passes, when one is found. Returns -1 when none is: the value is gone then,
+ * and is filled once more.
  */
 int
 OPEN_TYPE_fit_row_value(asn_random_fill_ctx_t *ctx,
@@ -1009,13 +1008,43 @@ OPEN_TYPE_fit_row_value(asn_random_fill_ctx_t *ctx,
     if(!alt || alt > elm->type->elements_count) return 0;
     m = &elm->type->elements[alt - 1];
     vtd = m->type;
-    if(vtd->elements_count || !vtd->op->xer_decoder) return 0;
+    if(!vtd->op->xer_decoder) return 0;
     value = (char *)base + m->memb_offset;
     if(m->flags & ATF_POINTER) value = *(void **)value;
     if(!value) return 0;
     /* the search is the same each time: once is enough where it fails */
     row = tc->selector ? tc->selector(td, holder).presence_index : 0;
     if(asn_random_fill_unfit(ctx, tc, alt, row, 0)) return 0;
+
+    /*
+     * A constructed type or an ENUMERATED: drawn again, of several lengths,
+     * and given what the check of the row can draw itself.
+     */
+    if(ctx) {
+        size_t before = asn_random_fill_fit_begin(ctx);
+        int found = 0;
+        for(i = 0; !found && i < 256; i++) {
+            int drawn;
+            ASN_STRUCT_RESET(*vtd, value);
+            drawn = asn_random_fill_fit_draw(ctx, vtd, &value, 1 + i % 16);
+            if(drawn < 0) break;
+            if(drawn) continue;
+            (void)tc->is(alt | ASN_TABLE_FILL, row ? row : 1, vtd, value);
+            found = OPEN_TYPE_fits(td, holder, elm, base);
+        }
+        asn_random_fill_fit_end(ctx, before, found);
+        if(found) return 0;
+    }
+    /* (a constructed value stays: the holder does not fill it again, which
+     * would repeat the searches inside, level by level) */
+    if(vtd->elements_count) {
+        asn_random_fill_unfit(ctx, tc, alt, row, 1);
+        if(ctx) {
+            ASN_STRUCT_RESET(*vtd, value);
+            (void)asn_random_fill_fit_draw(ctx, vtd, &value, 0);
+        }
+        return 0;
+    }
 
     first = asn_random_between(0, OPEN_TYPE_CANDIDATES - 1);
     for(i = 0; i < OPEN_TYPE_CANDIDATES; i++) {

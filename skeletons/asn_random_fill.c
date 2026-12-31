@@ -239,6 +239,7 @@ typedef struct asn__rfill_bad_s {
 #define	ASN__RFILL_UNFIT	16
 /* Fewer once a value has no chance: it may be so in every row */
 #define	ASN__UNFIT_RETRIES	256
+#define	ASN__AGAIN	1024
 #define	ASN__RFILL_BUCKETS	509
 #define	ASN__RFILL_NONE		(~(size_t)0)
 
@@ -275,6 +276,9 @@ struct asn_random_fill_ctx_s {
         unsigned alternative, row;
     } unfit[ASN__RFILL_UNFIT];
     size_t unfit_count;
+    size_t fit_tries;   /* See asn_random_fill_fit_draw() */
+    unsigned fitting;   /* The searches of it which are going on */
+    size_t again;       /* See asn_random_fill_again() */
 };
 
 typedef struct asn__rfill_constr_s {
@@ -322,6 +326,20 @@ asn_random_fill_retry(asn_random_fill_ctx_t *ctx) {
                                           : ASN__TABLE_RETRIES))
         return 0;
     ctx->retries++;
+    return 1;
+}
+
+/*
+ * Another attempt at the values of a constructed type with table checks. They
+ * nest: where no value of one inside passes, the attempts would multiply with
+ * the levels, so once a value was not found (asn_random_fill_unfit()) those of
+ * the whole fill are counted. 0: no more.
+ */
+int
+asn_random_fill_again(asn_random_fill_ctx_t *ctx) {
+    if(!ctx || !ctx->unfit_count) return 1;
+    if(ctx->again >= ASN__AGAIN) return 0;
+    ctx->again++;
     return 1;
 }
 
@@ -871,8 +889,10 @@ asn__rfill_keyed(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
 
 /*
  * A value field with several table constraints (X.682 10.21) is drawn from
- * the object set of one of them: again, when it is not in the others. The
- * last one stays when no draw is in all.
+ * the object set of one of them: again, when it is not in the others. So is
+ * a simple value which its constraint refuses, as the draw knows the bounds
+ * only, not what EXCEPT takes out (X.680 50). The last one stays when no
+ * draw passes.
  */
 static asn_random_fill_result_t
 asn__rfill_once(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
@@ -882,16 +902,19 @@ asn__rfill_once(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
         (constr && constr->general_constraints)
             ? constr->general_constraints
             : td->encoding_constraints.general_constraints;
-    int several = !ctx->replaced
-                  && ((constr && asn_table_checks(constr->ioc_key))
-                      || asn_table_checks(td->encoding_constraints.ioc_key));
+    int again = !ctx->replaced
+                && (!td->elements_count
+                    || (constr && asn_table_checks(constr->ioc_key))
+                    || asn_table_checks(td->encoding_constraints.ioc_key));
     asn_random_fill_result_t res =
         asn__rfill_keyed(ctx, td, sptr, constr, max_length);
     int tries;
 
-    for(tries = 0; several && check && tries < 64 && res.code == ARFILL_OK
+    for(tries = 0; again && check && tries < 64 && res.code == ARFILL_OK
                    && *sptr && check(td, *sptr, 0, 0); tries++) {
         ASN_STRUCT_RESET(*td, *sptr);
+        /* The only values which pass may be longer than a short limit */
+        if(tries == 32 && max_length < 8) max_length = 8;
         res = asn__rfill_keyed(ctx, td, sptr, constr, max_length);
     }
     return res;
@@ -978,6 +1001,57 @@ asn__rfill_draw(asn_random_fill_ctx_t *ctx, const asn_TYPE_descriptor_t *td,
         *sptr = 0;
     }
     return res;
+}
+
+/*
+ * The draws of one fill with which values are searched for (see
+ * OPEN_TYPE_fit_row_value()). A search may search inside, level by level, so
+ * the draws of the whole fill are counted; a search which no other one holds
+ * and which finds a value gives its draws back.
+ */
+#define ASN__FIT_TRIES 2048
+
+size_t
+asn_random_fill_fit_begin(asn_random_fill_ctx_t *ctx) {
+    ctx->fitting++;
+    return ctx->fit_tries;
+}
+
+void
+asn_random_fill_fit_end(asn_random_fill_ctx_t *ctx, size_t before, int found) {
+    if(!--ctx->fitting && found) ctx->fit_tries = before;
+}
+
+/*
+ * One draw of a search, in this fill: its limits of the depth hold. 0 if a
+ * value was drawn, 1 if not, -1 if the fill has no draws left.
+ */
+int
+asn_random_fill_fit_draw(asn_random_fill_ctx_t *ctx,
+                         const asn_TYPE_descriptor_t *td, void **sptr,
+                         size_t max_length) {
+    asn_random_fill_ctx_t saved;
+    asn_random_fill_result_t res;
+
+    /* (max_length 0: the draw of a value which stays, always made) */
+    if(max_length && ctx->fit_tries >= ASN__FIT_TRIES) return -1;
+    ctx->fit_tries++;
+    saved.made = ctx->made;
+    saved.work = ctx->work;
+    saved.cut = ctx->cut;
+    saved.refused = ctx->refused;
+    saved.key_row = ctx->key_row;
+    saved.outer_row = ctx->outer_row;
+    saved.replaced = ctx->replaced;
+    res = asn__rfill_draw(ctx, td, sptr, 0, max_length, 0);
+    ctx->made = saved.made;    /* the values of a search are not counted */
+    ctx->work = saved.work;
+    ctx->cut = saved.cut;
+    ctx->refused = saved.refused;
+    ctx->key_row = saved.key_row;
+    ctx->outer_row = saved.outer_row;
+    ctx->replaced = saved.replaced;
+    return res.code == ARFILL_OK && *sptr ? 0 : 1;
 }
 
 asn_random_fill_result_t

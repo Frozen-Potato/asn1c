@@ -1,0 +1,67 @@
+
+-- OK: Everything is fine
+
+Module2702
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2702 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Random filling gives values which the constraints permit, also where the
+-- values to take out are named after EXCEPT (X.680 50).
+
+E ::= ENUMERATED {x, y, z}
+X ::= ENUMERATED {a, b, c, ..., d, e}
+W ::= ENUMERATED {p(-5000000000), q(0), r(5000000000)}
+Big ::= ENUMERATED {v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22, v23, v24, v25, v26, v27, v28, v29, v30, v31, v32, v33, v34, v35, v36, v37, v38, v39, v40, v41, v42, v43, v44, v45, v46, v47, v48, v49, v50, v51, v52, v53, v54, v55, v56, v57, v58, v59, v60, v61, v62, v63, v64, v65, v66, v67, v68, v69, v70, v71, v72, v73, v74, v75, v76, v77, v78, v79, v80, v81, v82, v83, v84, v85, v86, v87, v88, v89, v90, v91, v92, v93, v94, v95, v96, v97, v98, v99}
+-- one value of a hundred is left
+B1 ::= Big (ALL EXCEPT (v0|v1|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15|v16|v17|v18|v19|v20|v21|v22|v23|v24|v25|v26|v27|v28|v29|v30|v31|v32|v33|v34|v35|v36|v37|v38|v39|v40|v41|v42|v43|v44|v45|v46|v47|v48|v49|v50|v51|v52|v53|v54|v55|v56|v57|v58|v59|v60|v61|v62|v63|v64|v65|v66|v67|v68|v69|v70|v71|v72|v73|v74|v75|v76|v77|v78|v79|v80|v81|v82|v83|v84|v85|v86|v87|v88|v89|v90|v91|v92|v93|v94|v95|v96|v97|v98))
+
+R1 ::= E (ALL EXCEPT y)
+R2 ::= E ((x|y) EXCEPT y)
+R3 ::= E (ALL EXCEPT (x|y))
+R4 ::= E (INCLUDES R1)
+R5 ::= R1 (ALL EXCEPT x)
+R6 ::= E (ALL EXCEPT y, ...)
+R7 ::= X (ALL EXCEPT b)
+R8 ::= X (ALL EXCEPT (a|b|c))
+R9 ::= W (ALL EXCEPT q)
+R10 ::= E (ALL EXCEPT y) (ALL EXCEPT x)
+
+S ::= SEQUENCE {
+	v E (ALL EXCEPT y),
+	w R1,
+	o W (ALL EXCEPT q) OPTIONAL,
+	t X (ALL EXCEPT a),
+	u B1
+}
+L ::= SEQUENCE (SIZE(3)) OF E (ALL EXCEPT y)
+C ::= CHOICE { a E (ALL EXCEPT y), b R3, c B1 }
+T ::= SET { a [0] B1, b [1] R9 OPTIONAL }
+
+P{Y} ::= SEQUENCE { v Y (ALL EXCEPT y) }
+PE ::= P{E}
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TYPE &T }
+Rows CL ::= {
+	{ID 1 TYPE E (ALL EXCEPT y)} | {ID 2 TYPE B1} |
+	{ID 3 TYPE BOOLEAN (ALL EXCEPT TRUE)}
+}
+F ::= SEQUENCE { id CL.&id({Rows}), v CL.&T({Rows}{@id}) }
+More CL ::= { {ID 1 TYPE E (ALL EXCEPT y)} | {ID 2 TYPE B1}, ... }
+G ::= SEQUENCE { id CL.&id({More}), v CL.&T({More}{@id}) }
+
+-- the other simple types
+Bo ::= BOOLEAN (ALL EXCEPT TRUE)
+I ::= INTEGER (ALL EXCEPT 0)
+I2 ::= INTEGER (ALL EXCEPT (0..1000))
+I3 ::= INTEGER { one(1), two(2) } (ALL EXCEPT one)
+O ::= OCTET STRING (ALL EXCEPT ''H)
+V ::= IA5String (ALL EXCEPT "")
+N ::= SEQUENCE {
+	o OCTET STRING (SIZE(0..1)) (ALL EXCEPT ''H),
+	v IA5String (FROM("ab") ^ SIZE(1)) (ALL EXCEPT "a"),
+	s BIT STRING (SIZE(1)) (ALL EXCEPT '1'B)
+}
+
+END

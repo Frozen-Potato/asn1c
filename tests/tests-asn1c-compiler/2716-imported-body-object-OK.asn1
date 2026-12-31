@@ -1,0 +1,54 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2716
+
+-- The objects and object sets which the body of a parameterized object set
+-- names are those of its module, imported or not (X.680 13.19, 14.4).
+
+ModuleImportedObjects
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2716 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS CL, Set FROM ModuleImportedObjectsSet;
+
+ob CL ::= { ID 5 TYPE BOOLEAN }
+Os CL ::= { { ID 6 TYPE BOOLEAN } }
+
+PDU ::= SEQUENCE {
+	a	CL.&id ({Set{1}}),
+	v	CL.&Type ({Set{1}}{@a})
+}
+
+END
+
+ModuleImportedObjectsSet
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2716 1 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS ob, Os FROM ModuleImportedObjectsDefined;
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+Set{INTEGER:p} CL ::= { { ID p TYPE INTEGER } | ob | Os }
+
+END
+
+ModuleImportedObjectsDefined
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2716 2 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS CL FROM ModuleImportedObjectsSet;
+
+ob CL ::= { ID 7 TYPE BOOLEAN }
+Os CL ::= { { ID 8 TYPE NULL } }
+
+END

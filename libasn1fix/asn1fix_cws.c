@@ -389,7 +389,9 @@ _asn1f_parse_object_text(arg_t *arg, asn1p_expr_t *eclass,
     const ssize_t mark = _asn1f_defaults_mark(buf, bend, &mark_len);
 
     if(mark >= 0) {
-        const size_t len = bend - buf, skip = strlen(ASN1F_DEFAULTS);
+        const size_t len = bend - buf;
+        const size_t skip = strlen(ASN1F_DEFAULTS)
+            + (buf[mark + strlen(ASN1F_DEFAULTS)] == '\002');
         asn1p_module_t *m;
         TQ_FOR(m, &(arg->asn->modules), mod_next)
             if(strlen(m->ModuleName) == mark_len - skip - 2
@@ -5283,7 +5285,8 @@ _asn1f_body_value_of(arg_t *arg, asn1p_module_t *pmod, asn1p_module_t *there,
     o = _asn1f_quiet_lookup(arg, there, tok, 0);
     other = o && o->meta_type == AMT_VALUE && o->expr_type != A1TC_UNIVERVAL
         ? o->module : NULL;
-    return here != other && (other || nested) ? here : NULL;
+    /* a name which pmod imports is not found in "there" by itself */
+    return here != other && (other || nested || here != pmod) ? here : NULL;
 }
 
 /*
@@ -6485,7 +6488,7 @@ _asn1f_default_syntax_identifier(arg_t *arg, asn1p_module_t *mod,
                               (const uint8_t *)text + i, len);
 }
 
-/* The braced value of a fixed type value field of cls */
+/* The value of a fixed type value field of cls */
 static void
 _asn1f_field_value_identifiers(arg_t *arg, const asn1p_expr_t *cls,
                                const char *field, size_t flen,
@@ -6563,7 +6566,7 @@ _asn1f_walk_object(arg_t *arg, asn1p_expr_t *cls, asn1p_wsyntx_t *syntax,
                 if(_asn1f_field_names(arg, cls, chunk->content.token,
                         strlen(chunk->content.token), buf, e - buf))
                     memset(where + (buf - base), LW_IDENTIFIER, e - buf);
-                else if(*buf == '{')
+                else
                     _asn1f_field_value_identifiers(arg, cls,
                         chunk->content.token, strlen(chunk->content.token),
                         base, buf, e, where);
@@ -6637,6 +6640,59 @@ _asn1f_is_literal_at(arg_t *arg, asn1p_module_t *mod,
                      const char *word) {
     if(where && where[i]) return where[i] == LW_LITERAL;
     return _asn1f_class_literal(arg, mod, pset, word);
+}
+
+/*
+ * A name of the body which its module neither defines nor imports is taken
+ * from the module which uses the set, which X.680 14.4 does not allow.
+ * asn1f_check_body_names() refuses it, but cannot when the same word is an
+ * identifier somewhere. Here, where the instance is made, it is told unless
+ * it is an identifier of the type which governs it.
+ */
+static void
+_asn1f_tell_taken(arg_t *arg, asn1p_expr_t *pset, asn1p_module_t *pmod,
+                  asn1p_module_t *there, const uint8_t *places,
+                  const char *body, size_t blen, size_t i, size_t j,
+                  size_t dpos, const char *name) {
+    static const asn1p_expr_t *told;
+    static char told_name[128];
+    const asn1p_expr_t *v;
+    size_t c = _asn1f_space_end(body, blen, j);
+    size_t open = i;
+
+    if(places && places[i]) {
+        if(places[i] != LW_SETTING) return;
+    }
+    /* a component, an alternative or a named number is followed by
+     * its type, value or number */
+    if(c < blen && !strchr("|},^).<", body[c])
+       && !isupper((unsigned char)body[c]))
+        return;
+    /* defined in pmod or imported into it, exported or not */
+    if(asn1f_lookup_in_module(pmod, name)
+       || _asn1f_quiet_lookup(arg, pmod, name, 1))
+        return;
+    v = _asn1f_quiet_lookup(arg, there, name, 0);
+    if(!v || v->expr_type == A1TC_UNIVERVAL) return;
+    if(_asn1f_declares(body, blen, body + i, j - i, 0)) return;
+    /* "Type (name)" and "Type DEFAULT name" */
+    while(open && (isspace((unsigned char)body[open - 1])
+                   || body[open - 1] == '.'
+                   || isdigit((unsigned char)body[open - 1]))) open--;
+    if(dpos != i
+       && _asn1f_type_declares(arg, pmod, body, dpos, body + i, j - i))
+        return;
+    if(open && body[open - 1] == '('
+       && _asn1f_type_declares(arg, pmod, body, open - 1, body + i, j - i))
+        return;
+    if(told == pset && !strcmp(told_name, name)) return;
+    told = pset;
+    snprintf(told_name, sizeof(told_name), "%s", name);
+    WARNING("\"%s\" in the parameterized definition \"%s\" of module "
+            "\"%s\" is neither defined in that module nor imported into it: "
+            "it is taken from module \"%s\", which uses the definition "
+            "(X.680 14.4)", name, pset->Identifier, pmod->ModuleName,
+            v->module->ModuleName);
 }
 
 /* Replace the identifiers of the parameters in the body. */
@@ -6950,6 +7006,38 @@ _asn1f_pset_instance_text(arg_t *arg, asn1p_expr_t *pset,
                               < sizeof(marked))
                         qual = marked;
                 }
+                /*
+                 * An information object which the body names is the one of
+                 * its module, imported or not (X.680 13.19, 14.4): the using
+                 * module may have another of that name, or none.
+                 */
+                if(!qual && pmod != there_mod && !identifier
+                   && islower((unsigned char)body[i]) && !parens[depth]
+                   && kind[depth] != PB_TYPE && kind[depth] != PB_VALUE
+                   && j - i < sizeof(tok)) {
+                    const size_t c = _asn1f_space_end(body, blen, j);
+                    asn1p_expr_t *here;
+                    memcpy(tok, body + i, j - i);
+                    tok[j - i] = '\0';
+                    here = _asn1f_quiet_lookup(arg, pmod, tok, 1);
+                    /* "po{ actuals }" of a parameterized object too */
+                    if(here && here->module
+                       && (c >= blen || strchr("|},^)", body[c])
+                           || (here->lhs_params && body[c] == '{'))
+                       && _asn1f_quiet_object(arg, here)
+                       && here != _asn1f_quiet_lookup(arg, there_mod, tok, 0)
+                       && (size_t)snprintf(marked, sizeof(marked), "%s%s",
+                              ASN1F_BODY_TYPE, here->module->ModuleName)
+                              < sizeof(marked))
+                        qual = marked;
+                }
+                if(!qual && pmod != there_mod && !identifier
+                   && islower((unsigned char)body[i]) && j - i < sizeof(tok)) {
+                    memcpy(tok, body + i, j - i);
+                    tok[j - i] = '\0';
+                    _asn1f_tell_taken(arg, pset, pmod, there_mod, places,
+                        body, blen, i, j, i < dend ? dpos : i, tok);
+                }
                 if(qual && g_body_marks
                    && (!strncmp(qual, ASN1F_BODY_TYPE, strlen(ASN1F_BODY_TYPE))
                        || !strncmp(qual, ASN1F_BODY_VALUE,
@@ -7114,6 +7202,150 @@ asn1f_template_identifiers(arg_t *arg, asn1p_expr_t *tmpl, const char *text,
     return mask;
 }
 
+/*
+ * Whether the text writes a tag without IMPLICIT or EXPLICIT, and a list of
+ * components or alternatives: what the TagDefault of its module decides
+ * (X.680 13.3, 31.2.7).  Each is counted; strings and comments are skipped.
+ */
+void
+asn1f_count_defaulted(const char *t, size_t len, int *tags, int *lists) {
+    size_t i = 0, j;
+    *tags = *lists = 0;
+    while(i < len) {
+        j = _asn1f_lex_end(t, len, i);
+        if(j != i) { i = j; continue; }
+        if(t[i] == '[' && i + 1 < len && t[i + 1] == '[') {
+            i += 2;            /* a version bracket */
+        } else if(t[i] == '[') {
+            while(i < len && t[i] != ']') i++;
+            j = _asn1f_space_end(t, len, i < len ? i + 1 : i);
+            if(len - j < 8 || (strncmp(t + j, "IMPLICIT", 8)
+                               && strncmp(t + j, "EXPLICIT", 8)))
+                (*tags)++;
+        } else if(isalpha((unsigned char)t[i])) {
+            for(j = i; j < len && _asn1f_isident((unsigned char)t[j]); j++) ;
+            if((j - i == 3 && !strncmp(t + i, "SET", 3))
+               || (j - i == 6 && !strncmp(t + i, "CHOICE", 6))
+               || (j - i == 8 && !strncmp(t + i, "SEQUENCE", 8))) {
+                size_t k = _asn1f_space_end(t, len, j);
+                if(k < len && t[k] == '{') (*lists)++;
+            }
+            i = j;
+        } else {
+            i++;
+        }
+    }
+}
+
+/* Whether text of module "a" reads otherwise with the defaults of "b" */
+int
+asn1f_defaults_differ(const asn1p_module_t *a, const asn1p_module_t *b,
+                      int tags, int lists) {
+    const int x = a->module_flags & MSF_MASK_TAGS;
+    const int y = b->module_flags & MSF_MASK_TAGS;
+    const int impl = MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS;
+    return (tags && !(x & impl) != !(y & impl))
+           || (lists && !(x & MSF_AUTOMATIC_TAGS) != !(y & MSF_AUTOMATIC_TAGS));
+}
+
+/*
+ * The body of a parameterized object set of module "pmod" which is read in
+ * another module: each object written in it gets the ASN1F_DEFAULTS mark, so
+ * that its types have the defaults of "pmod" (X.680 31.2.7, 13.3).  Not where an
+ * actual parameter writes a tag or a list itself: one mark cannot say both,
+ * which is warned of.  NULL if the body is to stay as it is.
+ */
+static char *
+_asn1f_mark_defaults(arg_t *arg, const asn1p_expr_t *pset,
+                     asn1p_module_t *pmod, char **actual,
+                     const char *body, size_t blen) {
+    static const asn1p_expr_t **warned;
+    static size_t warned_count;
+    int tags, lists, n = pset->lhs_params ? pset->lhs_params->params_count : 0;
+    size_t i = 0, j, len = 0, ml;
+    int depth = 0, place = 1;  /* an object may start here */
+    char *out;
+
+    if(!pmod || pmod == arg->mod) return NULL;
+    asn1f_count_defaulted(body, blen, &tags, &lists);
+    if(!asn1f_defaults_differ(pmod, arg->mod, tags, lists)) return NULL;
+    for(int k = 0; actual && k < n; k++) {
+        int at, al;
+        if(!actual[k]) continue;
+        asn1f_count_defaulted(actual[k], strlen(actual[k]), &at, &al);
+        if(!at && !al) continue;
+        for(size_t w = 0; w < warned_count; w++)
+            if(warned[w] == pset) return NULL;
+        warned = realloc(warned, (warned_count + 1) * sizeof(*warned));
+        assert(warned);
+        warned[warned_count++] = pset;
+        WARNING("The parameterized object set %s of module %s at line %d is "
+                "used in module %s with an actual parameter which writes a tag "
+                "or a list of components: the tags written in the set take the "
+                "tagging default of %s, not of %s (X.680 31.2.7, X.683 9.8); "
+                "a type with a name, defined in its module, keeps its own",
+                pset->Identifier, pmod->ModuleName, pset->_lineno,
+                arg->mod->ModuleName, arg->mod->ModuleName, pmod->ModuleName);
+        return NULL;
+    }
+    ml = strlen(ASN1F_DEFAULTS_KEPT) + strlen(pmod->ModuleName) + 2;
+    /* (and " EXPLICIT" after the "]" of a tag) */
+    out = malloc(blen + (blen / 2 + 1) * (ml + 9) + 1);
+    assert(out);
+    while(i < blen) {
+        j = _asn1f_lex_end(body, blen, i);
+        if(j == i) {
+            const char c = body[i];
+            j = i + 1;
+            if(isalpha((unsigned char)c)) {
+                while(j < blen && _asn1f_isident((unsigned char)body[j])) j++;
+                place = (j - i == 5 && !strncmp(body + i, "UNION", 5))
+                        || (j - i == 12 && !strncmp(body + i, "INTERSECTION", 12))
+                        || (j - i == 6 && !strncmp(body + i, "EXCEPT", 6));
+            } else if(c == ']') {
+                /*
+                 * A tag on a dummy type is explicit (X.680 31.2.7 c); the
+                 * actual parameter takes the dummy's place in this text.
+                 */
+                size_t a = _asn1f_space_end(body, blen, j), e = a;
+                while(e < blen && _asn1f_isident((unsigned char)body[e])) e++;
+                for(int k = 0; k < n; k++) {
+                    const struct asn1p_param_s *p =
+                        &pset->lhs_params->params[k];
+                    if(!p->governor && strlen(p->argument) == e - a
+                       && !strncmp(p->argument, body + a, e - a)) {
+                        out[len++] = c;
+                        len += sprintf(out + len, " EXPLICIT");
+                        i = j;
+                        break;
+                    }
+                }
+                place = 0;
+                if(i == j) continue;
+            } else if(c == '{') {
+                if(!depth++ && place) {
+                    len += sprintf(out + len, "{%s%s*/", ASN1F_DEFAULTS_KEPT,
+                                   pmod->ModuleName);
+                    i = j;
+                    place = 0;
+                    continue;
+                }
+                place = 0;
+            } else if(c == '}') {
+                depth--;
+                place = 0;
+            } else if(!isspace((unsigned char)c)) {
+                place = (c == '|' || c == '(' || c == ',' || c == '^');
+            }
+        }
+        memcpy(out + len, body + i, j - i);
+        len += j - i;
+        i = j;
+    }
+    out[len] = '\0';
+    return out;
+}
+
 /* The body with each parameter replaced, the comments not in the way */
 static char *
 _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
@@ -7121,9 +7353,12 @@ _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                         const char *body, size_t blen, int qualify) {
     const int n = pset->lhs_params->params_count;
     char **act = calloc(n + 1, sizeof(*act));
-    char *text = _asn1f_unglue_names(arg, pset, pmod, body, blen);
+    char *marked = _asn1f_mark_defaults(arg, pset, pmod, actual, body, blen);
+    char *text = _asn1f_unglue_names(arg, pset, pmod, marked ? marked : body,
+                                     marked ? strlen(marked) : blen);
     char *out;
     assert(act);
+    free(marked);
     for(int k = 0; k < n; k++)
         if(actual && actual[k])
             act[k] = _asn1f_unglue_names(arg, pset, pmod, actual[k],
@@ -8723,4 +8958,444 @@ asn1f_hoist_pspec(arg_t *arg, asn1p_expr_t *orig, asn1p_expr_t *clone,
         for(int i = 0; i < hc.n; i++) free(hc.text[i]);
     }
     return rvalue;
+}
+
+/*
+ * The names in the body of a parameterized definition are those of its
+ * module: a reference shall be assigned there or imported into it (X.680
+ * 13.19, 14.4, 14.5; only the names written in an actual parameter are
+ * those of the module of the actual, X.683 9.8).  Looked up later, from an
+ * instance, such a name would be found in the module which uses it.
+ */
+
+struct body_names {
+    arg_t *arg;
+    genhash_t *known;   /* identifiers of all modules */
+    genhash_t *literals;    /* syntax literals of all classes */
+    genhash_t *assigned;    /* the reference names of all modules */
+    genhash_t *told;    /* names already reported for this definition */
+    asn1p_expr_t *def;
+    asn1p_module_t *there;  /* set when an instance is made: the user */
+    asn1p_expr_t *cls;  /* of def, an object or an object set */
+    int failed;
+};
+
+/* Without memory the answer is never "all right" */
+static void
+_bn_no_memory(struct body_names *bn) {
+    arg_t *arg = bn->arg;
+    if(!bn->failed)
+        FATAL("No memory to check the names of parameterized definitions");
+    bn->failed = 1;
+}
+
+static void
+_bn_add(struct body_names *bn, genhash_t *h, char *name) {
+    if(!genhash_get(h, name) && genhash_add(h, name, name))
+        _bn_no_memory(bn);
+}
+
+static void
+_bn_add_literals(struct body_names *bn, const asn1p_wsyntx_t *syntax) {
+    const asn1p_wsyntx_chunk_t *c;
+    if(!syntax) return;
+    TQ_FOR(c, &(syntax->chunks), next) {
+        if(c->type == WC_LITERAL)
+            _bn_add(bn, bn->literals, c->content.token);
+        else if(c->type == WC_OPTIONALGROUP)
+            _bn_add_literals(bn, c->content.syntax);
+    }
+}
+
+static void _bn_add_known(struct body_names *bn, const asn1p_expr_t *e,
+                          int depth);
+
+/* Those of the types written in a constraint */
+static void
+_bn_add_of_constraint(struct body_names *bn, const asn1p_constraint_t *ct) {
+    unsigned int i;
+    if(!ct) return;
+    if(ct->containedSubtype && ct->containedSubtype->type == ATV_TYPE)
+        _bn_add_known(bn, ct->containedSubtype->value.v_type, 1);
+    for(i = 0; i < ct->el_count; i++)
+        _bn_add_of_constraint(bn, ct->elements[i]);
+}
+
+/* Component, alternative, enumerator, named number and bit names */
+static void
+_bn_add_known(struct body_names *bn, const asn1p_expr_t *e, int depth) {
+    const asn1p_expr_t *m;
+    if(!e) return;
+    _bn_add_literals(bn, e->with_syntax);
+    if(depth && e->Identifier) _bn_add(bn, bn->known, e->Identifier);
+    TQ_FOR(m, &(e->members), next) _bn_add_known(bn, m, depth + 1);
+    _bn_add_known(bn, e->rhs_pspecs, 0);
+    _bn_add_of_constraint(bn, e->constraints);
+}
+
+static int
+_bn_listed(const char *const *list, const char *name) {
+    for(; *list; list++)
+        if(!strcmp(*list, name)) return 1;
+    return 0;
+}
+
+/* assigned_only: a name which is assigned nowhere is left to others */
+static void
+_bn_check(struct body_names *bn, const char *name, int assigned_only) {
+    /* X.680 12.38, and the classes of X.681 Annexes A and B */
+    static const char *const reserved[] = {
+        "ABSENT", "ABSTRACT-SYNTAX", "ALL", "ANY", "APPLICATION", "AUTOMATIC",
+        "BEGIN", "BIT", "BMPString", "BOOLEAN", "BY", "CHARACTER", "CHOICE",
+        "CLASS", "COMPONENT", "COMPONENTS", "CONSTRAINED", "CONTAINING",
+        "DATE", "DATE-TIME", "DEFAULT", "DEFINED", "DEFINITIONS", "DURATION",
+        "EMBEDDED", "ENCODED", "ENCODING-CONTROL", "END", "ENUMERATED",
+        "EXCEPT", "EXPLICIT", "EXPORTS", "EXTENSIBILITY", "EXTERNAL", "FALSE",
+        "FROM", "GeneralizedTime", "GeneralString", "GraphicString",
+        "IA5String", "IDENTIFIER", "IMPLICIT", "IMPLIED", "IMPORTS",
+        "INCLUDES", "INSTANCE", "INSTRUCTIONS", "INTEGER", "INTERSECTION",
+        "ISO646String", "MAX", "MIN", "MINUS-INFINITY", "NOT-A-NUMBER",
+        "NULL", "NumericString", "OBJECT", "ObjectDescriptor", "OCTET", "OF",
+        "OID-IRI", "OPTIONAL", "PATTERN", "PDV", "PLUS-INFINITY", "PRESENT",
+        "PrintableString", "PRIVATE", "REAL", "RELATIVE-OID",
+        "RELATIVE-OID-IRI", "SEQUENCE", "SET", "SETTINGS", "SIZE", "STRING",
+        "SYNTAX", "T61String", "TAGS", "TeletexString", "TIME",
+        "TIME-OF-DAY", "TRUE", "TYPE-IDENTIFIER", "UNION", "UNIQUE",
+        "UNIVERSAL", "UniversalString", "UTCTime", "UTF8String",
+        "VideotexString", "VisibleString", "WITH", 0 };
+    /* identifiers of built-in types and of the X.660 name forms */
+    static const char *const builtin[] = {
+        "mantissa", "base", "exponent", "identification", "syntaxes",
+        "abstract", "transfer", "syntax", "presentation-context-id",
+        "context-negotiation", "transfer-syntax", "fixed",
+        "data-value-descriptor", "data-value", "string-value",
+        "direct-reference", "indirect-reference", "encoding",
+        "single-ASN1-type", "octet-aligned", "arbitrary", "type-id", "value",
+        "itu-t", "ccitt", "iso", "joint-iso-itu-t", "joint-iso-ccitt",
+        "recommendation", "question", "administration", "network-operator",
+        "identified-organization", "standard", "member-body",
+        "registration-authority", "data-country",
+        /* the components of the time settings (X.680 38) */
+        "years", "months", "weeks", "days", "hours", "minutes", "seconds",
+        "fraction", "number-of-digits", "fractional-part", 0 };
+    arg_t *arg = bn->arg;
+    asn1p_module_t *mod = bn->def->module;
+    asn1p_xports_t *xp;
+    asn1p_expr_t *tc;
+    int i;
+
+    for(i = 0; i < bn->def->lhs_params->params_count; i++)
+        if(bn->def->lhs_params->params[i].argument
+           && !strcmp(bn->def->lhs_params->params[i].argument, name))
+            return;     /* X.683 8.4 */
+    if(islower((unsigned char)name[0])) {
+        /* one letter: a Recommendation arc */
+        if(!name[1] || _bn_listed(builtin, name)) return;
+    } else if(_bn_listed(reserved, name)
+              || !asn1f_check_known_external_type(name)) {
+        return;
+    }
+    /* a reference in upper case is never an identifier */
+    if((islower((unsigned char)name[0]) && genhash_get(bn->known, name))
+       || (assigned_only && !genhash_get(bn->assigned, name))
+       || asn1f_lookup_in_module(mod, name))
+        return;
+    TQ_FOR(xp, &(mod->imports), xp_next) {
+        TQ_FOR(tc, &(xp->xp_members), next) {
+            if(!strcmp(tc->Identifier, name)) return;
+        }
+    }
+    if(genhash_get(bn->told, name)) return;
+    {
+        char *key = strdup(name);
+        if(!key || genhash_add(bn->told, key, key)) {
+            free(key);
+            _bn_no_memory(bn);
+        }
+    }
+    bn->failed = 1;
+    arg->mod = mod;
+    FATAL("\"%s\" in the parameterized definition \"%s\" at line %d of "
+          "module \"%s\" is neither defined in that module nor imported "
+          "into it (X.680 14.4)",
+          name, bn->def->Identifier, bn->def->_lineno, mod->ModuleName);
+}
+
+static void
+_bn_ref(struct body_names *bn, const asn1p_ref_t *ref) {
+    if(bn->there || !ref || !ref->comp_count || ref->via_module) return;
+    /* "M.name" (X.680 14.5); "CL.&f" and "obj.&f" name the first */
+    if(ref->comp_count > 1 && ref->components[1].name[0] != '&') return;
+    if(!isalpha((unsigned char)ref->components[0].name[0])) return;
+    _bn_check(bn, ref->components[0].name, 0);
+}
+
+/*
+ * Whether the upper-case word is a literal of a class syntax. Where the text
+ * follows the syntax the walk tells (where). Elsewhere a literal of another
+ * class hides only a name which is assigned nowhere.
+ */
+static int
+_bn_literal(struct body_names *bn, const char *name, int where) {
+    if(where == LW_LITERAL) return 1;
+    if(!genhash_get(bn->literals, name)) return 0;
+    if(!genhash_get(bn->assigned, name)) return 1;
+    if(where == LW_SETTING) return 0;
+    return !bn->cls || _asn1f_syntax_has(bn->cls->with_syntax, name);
+}
+
+/* The names in a text which is not read yet */
+static void
+_bn_text(struct body_names *bn, const char *t, size_t len) {
+    size_t i, j, k;
+    int brackets = 0;
+    char *copy = malloc(len + 1);
+    uint8_t *where = calloc(1, len + 1);    /* literals and settings */
+
+    if(!copy || !where) {
+        free(copy);
+        free(where);
+        _bn_no_memory(bn);
+        return;
+    }
+    memcpy(copy, t, len);
+    copy[len] = 0;
+    /* a comment may be written against a word (X.680 12.6) */
+    for(i = 0; i < len; i = j > i ? j : i + 1) {
+        j = _asn1f_lex_end(t, len, i);
+        if(j > i && (t[i] == '-' || t[i] == '/')) memset(copy + i, ' ', j - i);
+    }
+    t = copy;
+    if(bn->cls && bn->cls->with_syntax)
+        _asn1f_find_literals(bn->arg, bn->cls,
+            (const uint8_t *)t, (const uint8_t *)t, (const uint8_t *)t + len,
+            where, 0);
+
+    for(i = 0; i < len; i = j) {
+        j = _asn1f_lex_end(t, len, i);
+        if(j != i) continue;
+        j = i + 1;
+        if(t[i] == '[') brackets++;
+        else if(t[i] == ']' && brackets) brackets--;
+        if(!isalnum((unsigned char)t[i])) continue;
+        while(j < len && _asn1f_isident((unsigned char)t[j])) j++;
+        /* the content of an XMLValue (X.680 16.11) */
+        for(k = i; k && isspace((unsigned char)t[k - 1]); k--) ;
+        if(k && t[k - 1] == '>') continue;
+        /* "'0A'H" is one item */
+        if(!isalpha((unsigned char)t[i]) || j - i >= 256
+           || (i && t[i - 1] == '\''))
+            continue;
+        /* "@a", "&f", "<tag>", and what follows "M." or "@." */
+        if(i && (t[i - 1] == '@' || t[i - 1] == '&' || t[i - 1] == '<'
+                 || (t[i - 1] == '/' && i > 1 && t[i - 2] == '<')
+                 || (t[i - 1] == '.' && (i < 2 || t[i - 2] != '.'))))
+            continue;
+        k = _asn1f_space_end(t, len, j);
+        if(k < len && t[k] == '.' && k + 1 < len && t[k + 1] != '.'
+           && t[k + 1] != '&')
+            continue;   /* the module of "M.name" */
+        /* tag classes and encoding instructions in "[ ]" */
+        if(brackets && isupper((unsigned char)t[i])) continue;
+        /* "name : Value", "name < Type", "name(1)" are identifiers */
+        if(islower((unsigned char)t[i]) && k < len
+           && (t[k] == ':' || t[k] == '('
+               || (t[k] == '<' && k + 1 < len && t[k + 1] != '.')))
+            continue;
+        /* declared by a type written in this text */
+        if(islower((unsigned char)t[i])
+           && _asn1f_declares(t, len, t + i, j - i, 0))
+            continue;
+        {
+            char name[256];
+            memcpy(name, t + i, j - i);
+            name[j - i] = 0;
+            if(isupper((unsigned char)t[i])
+               && _bn_literal(bn, name, where[i]))
+                continue;
+            if(!bn->there) {
+                _bn_check(bn, name, !bn->cls);
+            } else if(islower((unsigned char)name[0])
+                      && !_asn1f_is_dummy_name(bn->def->lhs_params, name)) {
+                for(k = i; k >= 7 && memcmp(t + k - 7, "DEFAULT", 7); k--) ;
+                _asn1f_tell_taken(bn->arg, bn->def,
+                    bn->def->module, bn->there, where, t, len, i, j,
+                    k >= 7 ? k - 7 : i, name);
+            }
+        }
+    }
+    free(copy);
+    free(where);
+}
+
+static asn1p_expr_t *_bn_class_of(arg_t *arg, asn1p_module_t *mod,
+                                 const asn1p_ref_t *ref);
+static void _bn_expr(struct body_names *bn, const asn1p_expr_t *e);
+static void _bn_constraint(struct body_names *bn, const asn1p_constraint_t *ct);
+
+static void
+_bn_value(struct body_names *bn, const asn1p_value_t *v) {
+    if(!v) return;
+    switch(v->type) {
+    case ATV_TYPE:
+        _bn_expr(bn, v->value.v_type);
+        break;
+    case ATV_REFERENCED:
+        _bn_ref(bn, v->value.reference);
+        if(v->pspecs) _bn_expr(bn, v->pspecs);
+        break;
+    case ATV_UNPARSED:
+        _bn_text(bn, (const char *)v->value.string.buf, v->value.string.size);
+        break;
+    case ATV_VALUESET:
+        _bn_constraint(bn, v->value.constraint);
+        break;
+    case ATV_CHOICE_IDENTIFIER:
+        _bn_value(bn, v->value.choice_identifier.value);
+        break;
+    case ATV_CONTAINING:
+        _bn_value(bn, v->value.v_value);
+        break;
+    case ATV_OPEN_TYPE:
+        _bn_value(bn, v->value.open_type.type);
+        _bn_value(bn, v->value.open_type.value);
+        break;
+    default:
+        break;
+    }
+}
+
+/* component: an element of WITH COMPONENTS, whose value is its name */
+static void
+_bn_element(struct body_names *bn, const asn1p_constraint_t *ct,
+            int component) {
+    unsigned int i;
+    if(!ct) return;
+    _bn_value(bn, ct->containedSubtype);
+    if(!component) _bn_value(bn, ct->value);
+    _bn_value(bn, ct->encoding);
+    _bn_value(bn, ct->range_start);
+    _bn_value(bn, ct->range_stop);
+    for(i = 0; i < ct->el_count; i++)
+        _bn_element(bn, ct->elements[i], ct->type == ACT_CT_WCOMPS);
+}
+
+static void
+_bn_constraint(struct body_names *bn, const asn1p_constraint_t *ct) {
+    _bn_element(bn, ct, 0);
+}
+
+static void
+_bn_expr(struct body_names *bn, const asn1p_expr_t *e) {
+    const asn1p_expr_t *m;
+    asn1p_expr_t *cls;
+    if(!e) return;
+    cls = bn->cls;
+    /* what is written after "CL.&f" is for objects of CL */
+    if(bn->there && e->reference && e->reference->comp_count == 2
+       && e->reference->components[1].name[0] == '&') {
+        asn1p_ref_t first = *e->reference;
+        first.comp_count = 1;
+        bn->cls = _bn_class_of(bn->arg, bn->def->module, &first);
+    }
+    _bn_ref(bn, e->reference);
+    _bn_constraint(bn, e->constraints);
+    _bn_value(bn, e->value);
+    _bn_value(bn, e->marker.default_value);
+    _bn_value(bn, e->tag.number_ref);
+    TQ_FOR(m, &(e->members), next) _bn_expr(bn, m);
+    _bn_expr(bn, e->rhs_pspecs);
+    bn->cls = cls;
+}
+
+/* The class of expr, an information object or object set assignment */
+static asn1p_expr_t *
+_bn_class_of(arg_t *arg, asn1p_module_t *mod, const asn1p_ref_t *ref) {
+    for(int hops = 0; ref && ref->comp_count && hops < 8; hops++) {
+        asn1p_expr_t *cls = _asn1f_quiet_lookup(arg, mod,
+            ref->components[ref->comp_count - 1].name, 0);
+        if(!cls) return 0;
+        if(cls->expr_type == A1TC_CLASSDEF) return cls;
+        if(cls->module) mod = cls->module;
+        ref = cls->reference;
+    }
+    return 0;
+}
+
+int
+asn1f_check_body_names(arg_t *arg) {
+    struct body_names bn;
+    asn1p_module_t *mod, *saved_mod = arg->mod;
+    asn1p_expr_t *saved_expr = arg->expr;
+    asn1p_expr_t *expr;
+    int i;
+
+    memset(&bn, 0, sizeof(bn));
+    bn.arg = arg;
+    bn.known = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+    bn.literals = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+    bn.assigned = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+    if(!bn.known || !bn.literals || !bn.assigned) {
+        _bn_no_memory(&bn);
+    } else {
+        TQ_FOR(mod, &arg->asn->modules, mod_next) {
+            TQ_FOR(expr, &mod->members, next) {
+                _bn_add_known(&bn, expr, 0);
+                if(expr->Identifier)
+                    _bn_add(&bn, bn.assigned, expr->Identifier);
+            }
+        }
+    }
+
+    TQ_FOR(mod, &arg->asn->modules, mod_next) {
+        if((mod->_tags & MT_STANDARD_MODULE) || !bn.known || !bn.literals
+           || !bn.assigned)
+            continue;
+        TQ_FOR(expr, &mod->members, next) {
+            if(!expr->lhs_params) continue;
+            bn.told = genhash_new(cmpf_string, hashf_string, free, NULL);
+            if(!bn.told) {
+                _bn_no_memory(&bn);
+                break;
+            }
+            bn.def = arg->expr = expr;
+            arg->mod = mod;
+            bn.cls = _bn_class_of(arg, mod, expr->reference);
+            _bn_expr(&bn, expr);
+            for(i = 0; i < expr->lhs_params->params_count; i++) {
+                const asn1p_expr_t *g = expr->lhs_params->params[i].governor_expr;
+                if(g) _bn_constraint(&bn, g->constraints);
+            }
+            genhash_destroy(bn.told);
+        }
+    }
+    if(bn.known) genhash_destroy(bn.known);
+    if(bn.literals) genhash_destroy(bn.literals);
+    if(bn.assigned) genhash_destroy(bn.assigned);
+    arg->mod = saved_mod;
+    arg->expr = saved_expr;
+    return bn.failed ? -1 : 0;
+}
+
+/* An instance of def is being made for the module "there" */
+void
+asn1f_tell_body_names(arg_t *arg, asn1p_expr_t *def, asn1p_module_t *there) {
+    struct body_names bn;
+
+    if(!def->module || !there || def->module == there
+       || (def->module->_tags & MT_STANDARD_MODULE))
+        return;
+    memset(&bn, 0, sizeof(bn));
+    bn.arg = arg;
+    bn.def = def;
+    bn.there = there;
+    bn.cls = _bn_class_of(arg, def->module, def->reference);
+    /* only _bn_text() asks: no literal is a name in lower case */
+    bn.literals = genhash_new(cmpf_string, hashf_string, NULL, NULL);
+    if(!bn.literals) {
+        _bn_no_memory(&bn);
+        return;
+    }
+    _bn_expr(&bn, def);
+    genhash_destroy(bn.literals);
 }

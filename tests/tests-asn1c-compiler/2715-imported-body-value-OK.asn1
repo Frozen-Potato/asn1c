@@ -1,0 +1,48 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2715
+
+-- A value which the module of a parameterized object set imports means that
+-- value where the set is used (X.680 13.19, 14.4).
+
+ModuleImportedBodyValue
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2715 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS CL, Set FROM ModuleImportedBodyValueSet;
+
+PDU ::= SEQUENCE {
+	a	CL.&id ({Set{1}}),
+	v	CL.&Type ({Set{1}}{@a})
+}
+
+END
+
+ModuleImportedBodyValueSet
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2715 1 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS seven FROM ModuleImportedBodyValueNumber;
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { ID &id TYPE &Type }
+
+Set{INTEGER:p} CL ::= { { ID p TYPE INTEGER } | { ID seven TYPE BOOLEAN } }
+
+END
+
+ModuleImportedBodyValueNumber
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2715 2 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+seven INTEGER ::= 7
+
+END

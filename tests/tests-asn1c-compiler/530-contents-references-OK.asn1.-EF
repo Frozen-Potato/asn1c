@@ -17,7 +17,7 @@ Param{T} ::= OCTET STRING (CONTAINING  T)
 
 Unused{X} ::= OCTET STRING (CONTAINING  X)
 
-UnusedMissing{X} ::= OCTET STRING (CONTAINING  Missing)
+UnusedMissing{X} ::= OCTET STRING (CONTAINING  Imported)
 
 Inst ::= Param{ INTEGER}
 

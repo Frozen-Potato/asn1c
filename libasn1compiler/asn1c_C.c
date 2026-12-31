@@ -4404,6 +4404,8 @@ wide_tag_warning(arg_t *arg, const struct asn1p_type_tag_s *tag,
 	static const char *const classes[] = { "", "UNIVERSAL ",
 		"APPLICATION ", "", "PRIVATE " };
 	const char *name = expr->Identifier;
+	/* (without the "U" of a constant above 2^63-1) */
+	const char *number = asn1p_itoa(tag->tag_value);
 
 	/* (the names which the compiler gives) */
 	if(!name || (expr->_anonymous_type && !strcmp(name, "Member")))
@@ -4412,11 +4414,12 @@ wide_tag_warning(arg_t *arg, const struct asn1p_type_tag_s *tag,
 		|| !strncmp(name, "TaggedActual-", 13))
 		name = "an actual parameter";
 
-	WARNING("The tag [%s%s] of %s at line %d in module %s is above "
+	WARNING("The tag [%s%.*s] of %s at line %d in module %s is above "
 		"4611686018427387903 and does not fit ber_tlv_tag_t: BER, DER, "
 		"CER and the OER of a CHOICE with it are wrong (PER, XER and JER are not "
 		"affected)",
-		classes[tag->tag_class], asn1p_itoa(tag->tag_value),
+		classes[tag->tag_class],
+		(int)strcspn(number, "U"), number,
 		name, expr->_lineno,
 		expr->module ? expr->module->ModuleName : "?");
 }
@@ -4506,8 +4509,12 @@ _print_tag(arg_t *arg, struct asn1p_type_tag_s *tag) {
 	/* from 2^29 the shift does not fit an int */
 	if(tag->tag_value < 0x20000000)
 		OUT(" | (%s << 2))", asn1p_itoa(tag->tag_value));
-	else
-		OUT(" | ((ber_tlv_tag_t)%sU << 2))", asn1p_itoa(tag->tag_value));
+	else {
+		/* asn1p_itoa() writes the U itself above 2^63-1 */
+		const char *n = asn1p_itoa(tag->tag_value);
+		OUT(" | ((ber_tlv_tag_t)%s%s << 2))", n,
+		    strchr(n, 'U') ? "" : "U");
+	}
 	if(tag->tag_value > WIDE_TAG_LIMIT) wide_tag_written(arg, tag);
 
 	return 0;
@@ -17131,6 +17138,14 @@ emit_allowed_types(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
 		OUT("\t\tconst asn_TYPE_descriptor_t *vtd, const void *v) {\n");
 		OUT("\t(void)vtd;\n");
 		OUT("\t(void)v;\n");
+		int fills = 0;	/* see asn1c_row_type_test() */
+		for(r = 0; r < alts * width; r++)
+			if(test[r] && strstr(test[r], "fill ?")) fills = 1;
+		if(fills) {
+			GEN_INCLUDE_STD("asn_inner_component");
+			OUT("\tint fill = !!(alternative & ASN_TABLE_FILL);\n");
+			OUT("\talternative &= ~ASN_TABLE_FILL;\n");
+		}
 		OUT("\tswitch((row - 1) * %zu + alternative) {\n", alts);
 		for(q = 0; q < width; q++) {
 			for(r = 0; r < alts; r++) {
@@ -17278,6 +17293,7 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 			asn1p_constraint_t *saved = expr->combined_constraints;
 			int r;
 
+			if(is_open) asn1c_ioc_record_further(arg, set);
 			if(emit_ioc_table(arg, holder_arg.expr, tao)) goto out;
 			REDIR(OT_IGNORE);	/* the name it gives there */
 			expr->combined_constraints =

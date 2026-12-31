@@ -354,6 +354,8 @@ braces_of(struct brace_scan *bs, const char *s) {
 	return depth;
 }
 
+static struct brace_scan pset_bs;	/* of a rewritten parameterized set */
+
 /*
  * "(" "{" "{" was read, `text` is the hand-over of the set up to the second
  * brace.  Read to the brace that closes the first one and look behind it: a
@@ -1706,12 +1708,13 @@ again:
 	} else if(t == TOK_opaque && pset_depth) {
 		if(pset_first) {
 			pset_first = 0;
-		} else if(asn1p_lval.tv_opaque.len == 1
-			  && asn1p_lval.tv_opaque.buf[0] == '{') {
-			pset_depth++;
-		} else if(asn1p_lval.tv_opaque.len == 1
-			  && asn1p_lval.tv_opaque.buf[0] == '}') {
-			if(--pset_depth == 0) {
+			memset(&pset_bs, 0, sizeof(pset_bs));
+		} else {
+			/* a brace in a string or a comment is none (12.6,
+			 * 12.14) */
+			int d = braces_of(&pset_bs, asn1p_lval.tv_opaque.buf);
+			pset_depth += d;
+			if(d && pset_depth == 0) {
 				YYSTYPE none;
 				memset(&none, 0, sizeof(none));
 				q_push(')', &none);

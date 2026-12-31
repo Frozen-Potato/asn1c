@@ -78,6 +78,7 @@ void asn1c_ioc_record_alternative(arg_t *arg, asn1p_expr_t *objset,
  * so a table must not name their descriptors.
  */
 void asn1c_ioc_record_unheld(arg_t *arg, asn1p_expr_t *objset);
+void asn1c_ioc_record_further(arg_t *arg, asn1p_expr_t *objset);
 /* Returns -1 when out of memory: the tables are not complete. */
 int asn1c_ioc_resolve_tables(compiler_streams_t *cs);
 void asn1c_ioc_free(compiler_streams_t *cs);

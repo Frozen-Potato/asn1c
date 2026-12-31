@@ -1,0 +1,51 @@
+
+-- OK: Everything is fine
+
+Module2700
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2700 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A row of a further object set whose type is written in the object and is
+-- used nowhere else limits the value as any other row does (X.682 10.19,
+-- 10.21).
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+NU ::= CLASS { &id INTEGER, &Type } WITH SYNTAX { &id &Type }
+
+Q ::= SEQUENCE { x INTEGER }
+L ::= SEQUENCE OF INTEGER
+
+S1 CL ::= { {1 INTEGER} | {2 BOOLEAN} | {3 Q} | {4 L} }
+S3 CL ::= { {1 SEQUENCE { x INTEGER }} | {2 BOOLEAN}
+		| {3 SEQUENCE { y BOOLEAN }} | {4 SEQUENCE OF BOOLEAN} }
+E3 CL ::= { {1 ENUMERATED { x, y }} | {2 BOOLEAN}, ... }
+N1 NU ::= { {1 INTEGER} | {2 BOOLEAN} }
+N3 NU ::= { {1 SEQUENCE { x INTEGER }} | {2 BOOLEAN}, ... }
+
+Closed ::= SEQUENCE {
+	a CL.&id ({S1}) ({S3}),
+	v CL.&Type ({S1}{@a}) ({S3}{@a})
+}
+Ext ::= SEQUENCE {
+	a CL.&id ({S1}) ({E3}),
+	v CL.&Type ({S1}{@a}) ({E3}{@a})
+}
+-- the set of the rows also gives the types of an open type of its own
+First ::= SEQUENCE {
+	a CL.&id ({S3}),
+	v CL.&Type ({S3}{@a})
+}
+-- not UNIQUE and extensible: an object which is not listed may have any type
+Open ::= SEQUENCE {
+	a NU.&id ({N1}) ({N3}),
+	v NU.&Type ({N1}{@a}) ({N3}{@a})
+}
+Held ::= P{{S3}}
+P{CL:Set} ::= SEQUENCE OF SEQUENCE {
+	a CL.&id ({S1}) ({Set}),
+	v CL.&Type ({S1}{@a}) ({Set}{@a})
+}
+
+END

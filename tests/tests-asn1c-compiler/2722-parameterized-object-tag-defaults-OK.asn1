@@ -1,0 +1,61 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio (9363) .software (1) .asn1c (5) .test (1)
+-- .spec-tests (2722)
+
+ModuleParameterizedObjectTagDefaults
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2722 }
+DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	IMPORTS CL, PSm, PSg, PSk, PSt, ob
+		FROM ModuleParameterizedObjectTagDefaultsMiddle;
+
+	-- What is written in the body of a parameterized object or object
+	-- set has the tag default of the module which writes it (X.680
+	-- 31.2.7; automatic tagging: 13.3)
+	A ::= SEQUENCE { i CL.&id ({PSm{1, 3}}), v CL.&T ({PSm{1, 3}}{@i}) }
+	-- a tag on a dummy type is explicit (31.2.7 c)
+	B ::= SEQUENCE { i CL.&id ({PSg{BOOLEAN}}), v CL.&T ({PSg{BOOLEAN}}{@i}) }
+	-- written keywords stay
+	C ::= SEQUENCE { i CL.&id ({PSk{6}}), v CL.&T ({PSk{6}}{@i}) }
+	-- the actual parameter is written here
+	D ::= SEQUENCE { i CL.&id ({PSt{[8] BOOLEAN}}), v CL.&T ({PSt{[8] BOOLEAN}}{@i}) }
+
+	o CL ::= ob{1}
+	So CL ::= { o }
+	E ::= SEQUENCE { i CL.&id ({So}), v CL.&T ({So}{@i}) }
+
+END
+
+ModuleParameterizedObjectTagDefaultsMiddle
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2722 2 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS CL, PSl, PSg, PSk, PSt, ob
+		FROM ModuleParameterizedObjectTagDefaultsLow;
+
+	PSm{INTEGER:k, INTEGER:j} CL ::= { PSl{k} | { j SEQUENCE { a INTEGER } } }
+
+END
+
+ModuleParameterizedObjectTagDefaultsLow
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2722 3 }
+DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+
+	PSl{INTEGER:k} CL ::= { { k [4] BOOLEAN } }
+	PSg{T} CL ::= { { 2 [5] T } | { 7 [9] BOOLEAN } }
+	PSk{INTEGER:k} CL ::= { { k [6] EXPLICIT BOOLEAN } }
+	PSt{T} CL ::= { { 8 T } }
+	ob{INTEGER:k} CL ::= { 4 [7] BOOLEAN }
+
+END

@@ -4555,6 +4555,8 @@ SEQUENCE__fill_members(asn_random_fill_ctx_t *ctx,
         if(no_row) attempts = has_open ? 16 : 1;
     }
     for(attempt = 0; attempt < attempts; attempt++) {
+        if(attempt && checked && !asn_random_fill_again(ctx))
+            return result_failed;
         size_t key_row = 0;
         int complete = 1;
         size_t ndone = 0;

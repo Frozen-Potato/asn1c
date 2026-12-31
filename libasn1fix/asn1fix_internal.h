@@ -195,6 +195,16 @@ void asn1f_forget_mismatches(void);
  * control character keeps it apart from a comment of the specification.
  */
 #define ASN1F_DEFAULTS "/*\001"
+/*
+ * The same, in a text which is parsed again after it was written: this one is
+ * not blanked with the comments (asn1p_text_blank_comments()).
+ */
+#define ASN1F_DEFAULTS_KEPT ASN1F_DEFAULTS "\002"
+
+/* What the TagDefault decides in a text of a module (asn1fix_cws.c) */
+void asn1f_count_defaulted(const char *t, size_t len, int *tags, int *lists);
+int asn1f_defaults_differ(const asn1p_module_t *a, const asn1p_module_t *b,
+                          int tags, int lists);
 
 /* The DEFAULT of a member is a value of its subtype (asn1fix.c) */
 int asn1f_check_default_in_subtype(arg_t *arg);

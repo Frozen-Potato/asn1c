@@ -294,6 +294,12 @@ typedef struct asn_table_check_s {
 } asn_table_check_t;
 
 /*
+ * In `alternative` of asn_table_check_t.is, from random filling: first give
+ * v what a check of a constructed type or an ENUMERATED can draw.
+ */
+#define ASN_TABLE_FILL 0x80000000u
+
+/*
  * Generalized functions for dealing with the speciic type.
  * May be directly invoked by applications.
  */

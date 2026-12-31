@@ -15,6 +15,8 @@ int asn1f_walk_tag_refs(asn1p_expr_t *expr, asn1f_tag_ref_f *cb, void *key);
  * compares tags: 0, or -1 after a message.
  */
 int asn1f_resolve_tag_numbers(arg_t *arg, asn1p_expr_t *expr);
+/* One number which is an actual parameter: no dummy reference hides it */
+asn1f_tag_ref_f asn1f_resolve_actual_tag_number;
 /* The same for a type which was read from a text of its own, now in place */
 int asn1f_resolve_parsed_tag_numbers(arg_t *arg, asn1p_expr_t *expr);
 

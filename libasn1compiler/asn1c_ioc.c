@@ -2154,6 +2154,27 @@ asn1c_ioc_record_unheld(arg_t *arg, asn1p_expr_t *objset) {
     ioc_unheld_list = u;
 }
 
+/*
+ * The tables which a further component relation reads, of the whole run. A row
+ * of such a set whose type has no descriptor (written in an object and used
+ * nowhere else) still has a type: its cell must not say that there is none,
+ * or the row limits nothing (X.682 10.19, 10.21).
+ */
+static struct ioc_unheld *ioc_further_list;
+
+void
+asn1c_ioc_record_further(arg_t *arg, asn1p_expr_t *objset) {
+    struct ioc_unheld *u = calloc(1, sizeof(*u));
+    if(u) u->table = ioc_table_name(objset);
+    if(!u || !u->table) {
+        arg->target->ioc_nomem = 1;
+        free(u);
+        return;
+    }
+    u->next = ioc_further_list;
+    ioc_further_list = u;
+}
+
 static void
 ioc_record_renamed(arg_t *arg, asn1p_expr_t *objset, size_t column,
                    size_t row, asn1p_expr_t *memb) {
@@ -2314,7 +2335,10 @@ asn1c_ioc_resolve_tables(compiler_streams_t *cs) {
                     chunk->len = 0;
                     continue;
                 }
-                text = strdup("aioc__undefined, 0, 0");
+                const struct ioc_unheld *f = ioc_further_list;
+                while(f && strcmp(f->table, ref->table) != 0)
+                    f = f->next;
+                text = strdup(f ? "aioc__type, 0, 0" : "aioc__undefined, 0, 0");
                 if(!text) return -1;
                 free(chunk->buf);
                 chunk->buf = text;
