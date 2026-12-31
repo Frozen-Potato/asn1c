@@ -432,18 +432,25 @@ static int
 asn1print_tag(const asn1p_expr_t *tc, enum asn1print_flags flags) {
 	int n;
 
-	(void)flags;	/* Unused argument */
-
 	for(n = 0; n <= tc->tag.inner_count; n++) {
 		struct asn1p_type_tag_s tag = asn1p_tag_nth(&tc->tag, n);
 		const char *text = asn1p_tag2string(&tag, 0);
+		const char *number = strchr(text, '0');
 
 		if(n) safe_printf(" ");
 		if(tc->module
-		   && (tc->module->module_flags & MSF_JER_INSTRUCTIONS))
-			safe_printf("[TAG:%s", text + 1);
-		else
+		   && (tc->module->module_flags & MSF_JER_INSTRUCTIONS)) {
+			safe_printf("[TAG:");
+			text++;
+		}
+		/* "[n]" which the fixer has not put a number for */
+		if(tag.number_ref && number) {
+			safe_printf("%.*s", (int)(number - text), text);
+			asn1print_value(tag.number_ref, flags);
+			safe_printf("%s", number + 1);
+		} else {
 			safe_printf("%s", text);
+		}
 	}
 
 	return 0;

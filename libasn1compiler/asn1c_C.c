@@ -67,6 +67,7 @@ static const asn1p_expr_t *predefined_copy;
 static asn1p_expr_t *predefined_member;
 static asn1p_expr_t *table_check_holder(arg_t *arg, asn1p_expr_t *expr);
 static const char *named_value_field(arg_t *arg, asn1p_expr_t *expr);
+static const char *written_value_field(arg_t *arg, asn1p_expr_t *expr);
 static void emit_table_key_function(arg_t *arg, const char *name,
     const char *suffix, int member_index, const char *base_fn,
     asn1p_expr_t *objset, ssize_t key_column, asn1p_expr_t *memb);
@@ -4066,7 +4067,7 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 	 * T ::= CL.&id ({S}) */
 	int named_check = 0;
 	if(!(arg->flags & A1C_NO_CONSTRAINTS) && !arg->embed
-	   && expr != table_check_expr && named_value_field(arg, expr)) {
+	   && expr != table_check_expr && written_value_field(arg, expr)) {
 		asn1c_ioc_table_and_objset_t ttao = member_own_table(arg, expr);
 		ssize_t col = ttao.ioct
 			? member_key_column(arg, expr, &ttao) : -1;
@@ -4365,12 +4366,12 @@ compute_extensions_start(asn1p_expr_t *expr) {
 }
 
 /*
- * A tag number above 2^30-1 does not fit ber_tlv_tag_t (32 bits, two of them
+ * A tag number above 2^62-1 does not fit ber_tlv_tag_t (64 bits, two of them
  * the class): the tag which the C compiler makes of it is another one. Those
  * which are written into the output are kept, with the type which was being
  * written, for asn1c_warn_wide_tags().
  */
-#define	WIDE_TAG_LIMIT	0x3FFFFFFF
+#define	WIDE_TAG_LIMIT	((asn1c_integer_t)0x3FFFFFFFFFFFFFFFULL)
 
 static struct wide_tag {
 	struct asn1p_type_tag_s tag;
@@ -4412,13 +4413,12 @@ wide_tag_warning(arg_t *arg, const struct asn1p_type_tag_s *tag,
 		name = "an actual parameter";
 
 	WARNING("The tag [%s%s] of %s at line %d in module %s is above "
-		"%d and does not fit ber_tlv_tag_t: BER, DER, CER and the "
-		"OER of a CHOICE with it are wrong (PER, XER and JER are not "
+		"4611686018427387903 and does not fit ber_tlv_tag_t: BER, DER, "
+		"CER and the OER of a CHOICE with it are wrong (PER, XER and JER are not "
 		"affected)",
 		classes[tag->tag_class], asn1p_itoa(tag->tag_value),
 		name, expr->_lineno,
-		expr->module ? expr->module->ModuleName : "?",
-		WIDE_TAG_LIMIT);
+		expr->module ? expr->module->ModuleName : "?");
 }
 
 /* A line for each type or component which has one of the written tags */
@@ -4489,6 +4489,11 @@ asn1c_warn_wide_tags(arg_t *arg) {
 static int
 _print_tag(arg_t *arg, struct asn1p_type_tag_s *tag) {
 
+	if(tag->number_ref) {
+		FATAL("The number of a tag of %s at line %d is not resolved",
+			arg->expr->Identifier, arg->expr->_lineno);
+		exit(70);	/* EX_SOFTWARE */
+	}
 	OUT("(");
 	switch(tag->tag_class) {
 	case TC_UNIVERSAL:		OUT("ASN_TAG_CLASS_UNIVERSAL"); break;
@@ -4498,7 +4503,11 @@ _print_tag(arg_t *arg, struct asn1p_type_tag_s *tag) {
 	case TC_NOCLASS:
 		break;
 	}
-	OUT(" | (%s << 2))", asn1p_itoa(tag->tag_value));
+	/* from 2^29 the shift does not fit an int */
+	if(tag->tag_value < 0x20000000)
+		OUT(" | (%s << 2))", asn1p_itoa(tag->tag_value));
+	else
+		OUT(" | ((ber_tlv_tag_t)%sU << 2))", asn1p_itoa(tag->tag_value));
 	if(tag->tag_value > WIDE_TAG_LIMIT) wide_tag_written(arg, tag);
 
 	return 0;
@@ -13617,6 +13626,8 @@ static int column_is_other_set(arg_t *arg,
                                const asn1c_ioc_table_and_objset_t *ioc,
                                ssize_t column);
 static void emit_member_descriptor(arg_t *arg, const asn1p_expr_t *memb);
+static int has_table_of(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *memb,
+                        const asn1p_expr_t *set);
 static int column_is_value_set(const asn1p_ioc_table_t *ioct,
                                ssize_t column);
 
@@ -13746,8 +13757,10 @@ selector_key(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *parent_expr,
                   expr->Identifier ? expr->Identifier : "?", expr->_lineno);
             return -1;
         }
-        if(idset && !objsets_same(idset, opt_ioc->objset)
-           && !further_selector) {
+        /* It may have further table constraints, e.g. through its type */
+        if(idset && !further_selector
+           && !has_table_of(arg, parent_expr, constraining_memb,
+                            opt_ioc->objset)) {
             FATAL("The component %s at line %d, referenced by the constraint "
                   "\"@%s\" of %s at line %d, is constrained by the object "
                   "set %s, not by %s: the referenced components shall be "
@@ -14167,7 +14180,7 @@ member_vset_column(arg_t *arg, asn1p_expr_t *expr,
         || expr->reference->components[1].name[0] != '&';
     /* a defined type over the field, constrained here (X.682 10.1, X.681
      * 14.3): its own constraint has no value of the rows */
-    field = named ? named_value_field(arg, expr)
+    field = named ? written_value_field(arg, expr)
                   : expr->reference->components[1].name;
     if(!field || !expr->constraints) {
         if(named) return -1;
@@ -15830,7 +15843,7 @@ emit_value_set_samples(arg_t *arg, const asn1p_expr_t *expr,
     /* Top ({S}), Top ::= CL.&Vals: its constraint has no value of the rows,
      * take the ranges of their sets */
     if(drawn >= 0 && t && t->expr_type == ASN_BASIC_INTEGER
-       && named_value_field(arg, (asn1p_expr_t *)(uintptr_t)expr)) {
+       && written_value_field(arg, (asn1p_expr_t *)(uintptr_t)expr)) {
         if(!vset_collect(arg, ioc, (size_t)drawn, expr, &vs, -1)) {
             /* within the bounds of the type's own constraints */
             struct vset_range own = {0, 0, 0, 3};
@@ -16471,6 +16484,18 @@ named_value_field(arg_t *arg, asn1p_expr_t *expr) {
     return NULL;
 }
 
+/*
+ * named_value_field(), or that of a parameterized type on whose name a table
+ * constraint is written (a P{{S1}} ({S2}), X.680 49.1: both sets apply).
+ */
+static const char *
+written_value_field(arg_t *arg, asn1p_expr_t *expr) {
+    if(expr->rhs_pspecs
+       && asn1p_get_component_relation_constraint(expr->constraints))
+        return component_class_value_field(arg, expr);
+    return named_value_field(arg, expr);
+}
+
 static ssize_t
 member_table_column(arg_t *arg, asn1p_expr_t *expr,
                     asn1c_ioc_table_and_objset_t *opt_ioc, int for_draw) {
@@ -16492,7 +16517,7 @@ member_table_column(arg_t *arg, asn1p_expr_t *expr,
         /* a defined type over the field: the check of a table constraint
          * written on it (X.682 10.1, 10.6).  A value set field: the check
          * is in the member's constraint, see member_vset_column() */
-        const char *field = named_value_field(arg, expr);
+        const char *field = written_value_field(arg, expr);
         ssize_t column;
         if(!field)
             return -1;
@@ -16880,7 +16905,10 @@ further_value_sets(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t **sets,
 	return n;
 }
 
-/* Whether one of the table constraints of the component is of the set */
+/*
+ * Whether one of the table constraints of the component is of the set: all of
+ * them apply, those of its type too (X.680 49.1, X.682 10.15).
+ */
 static int
 has_table_of(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *memb,
 	     const asn1p_expr_t *set) {
@@ -16895,11 +16923,20 @@ has_table_of(arg_t *arg, asn1p_expr_t *holder, asn1p_expr_t *memb,
 		const asn1p_expr_t *s = list->item[i].set;
 		if(s && objsets_same(s, set)) return 1;
 	}
-	for(i = 0;; i++) {
-		asn1p_expr_t *s = asn1c_written_table(arg, holder, memb, i);
-		if(!s) return 0;
-		if(objsets_same(s, set)) return 1;
+	/* those written on the component and on the types which it names */
+	for(int depth = 0; memb && depth < 32; depth++) {
+		const asn1p_ref_t *r = memb->reference;
+		asn1p_expr_t *s;
+		for(i = 0; (s = asn1c_written_table(arg, holder, memb, i)); i++)
+			if(objsets_same(s, set)) return 1;
+		if(memb->expr_type != A1TC_REFERENCE || !r || !r->comp_count
+		   || r->components[r->comp_count - 1].name[0] == '&')
+			break;
+		memb = WITH_MODULE_NAMESPACE(memb->module, expr_ns,
+			asn1f_lookup_symbol_ex(arg->asn, expr_ns, memb, r));
+		holder = memb;
 	}
+	return 0;
 }
 
 /*
@@ -17152,7 +17189,7 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 		 * their checks know: random filling has to */
 		asn1c_ioc_table_and_objset_t tao = member_own_table(arg, expr);
 		if(!tao.ioct || member_key_column(arg, expr, &tao) < 0
-		   || !named_value_field(arg, expr)
+		   || !written_value_field(arg, expr)
 		   || !table_check_holder(arg, expr))
 			return 0;
 		REDIR(member_table_again ? OT_IGNORE : OT_CODE);
@@ -18122,7 +18159,7 @@ type_has_several_sets(arg_t *arg, asn1p_expr_t *expr) {
 		if(expr->expr_type != A1TC_REFERENCE || !ref || !ref->comp_count
 		   || ref->components[ref->comp_count - 1].name[0] == '&')
 			return 0;
-		if(named_value_field(arg, expr)) {
+		if(written_value_field(arg, expr)) {
 			asn1c_ioc_table_and_objset_t tao =
 				member_own_table(&targ, expr);
 			if(tao.ioct && member_key_column(&targ, expr, &tao) >= 0
@@ -18305,7 +18342,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		draw_tao = table_draw_tao;
 		draw_column = table_draw_column;
 		draw_key = 1;
-	} else if(!arg->embed && named_value_field(arg, expr)
+	} else if(!arg->embed && written_value_field(arg, expr)
 		  && (draw_tao = member_own_table(arg, expr)).ioct
 		  && (draw_column = member_draw_column(arg, expr,
 						       &draw_tao)) >= 0) {

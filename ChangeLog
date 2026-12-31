@@ -1177,6 +1177,34 @@
     * Changed: C: PER encoders copy octets off octet boundaries faster (deeply
       nested SET OF in UPER and APER takes about half of the time or less); no
       encoding changes (KNOWN-ISSUES row 672). Test: check-bits.
+    * Changed: C: ber_tlv_tag_t is uint64_t: tag numbers up to 2^62-1 are
+      right in BER, DER, CER and OER, sent and received; above 2^30-1 they
+      were written as other ones (X.680 31.2.3, X.690 8.1.2.4.2, X.696
+      8.7.2.3; KNOWN-ISSUES row 618). A SEQUENCE OF or SET OF whose element
+      had the tag [PRIVATE 1073741823] accepted any tag. unber and enber read
+      and write such tags. API AND ABI CHANGE, see UPGRADING: generate all
+      code again together with the skeletons. Tests: check-2680, check-2307,
+      check-ber_tlv_tag.
+    * Fixed: asn1c: a tag number may be given by a value reference, [n]
+      (X.680 31.2.1, 31.2.3), also an imported, external, parameterized or
+      dummy one; it was a syntax error. References to what is no
+      non-negative integer value are refused. -E writes such tags as they
+      were written (KNOWN-ISSUES row 1000). Tests: check-2681, check-2682.
+    * Fixed: asn1c: asn_constant.h had a macro with an arbitrary number for a
+      parameterized value assignment of type INTEGER (KNOWN-ISSUES row 1001).
+      Test: check-2682.
+    * Fixed: asn1c accepts a component relation whose referenced component is
+      constrained by the object set of the relation through its type and by a
+      further set where it is written (a P{{S1}} ({S2}), v CL.&Type
+      ({S1}{@a})), and checks both sets (X.682 10.15, X.680 49.1;
+      KNOWN-ISSUES row 997). No encoding changes. Test: check-2690.
+    * Fixed: C and Go: an object set written on the name of a parameterized
+      type over a value field (a P{{S1}} ({S2})) was not checked. Values
+      outside of it are refused now (KNOWN-ISSUES row 997). Test: check-2690.
+    * Changed: asn1c warns of two files which it writes or copies and whose
+      names differ only in case, so that one overwrites the other on Windows
+      and macOS (Boolean.h and BOOLEAN.h). The files are as before
+      (KNOWN-ISSUES row 583). Test: check-2691.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

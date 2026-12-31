@@ -44,6 +44,7 @@ typedef struct resolver_arg {
 } resolver_arg_t;
 
 static asn1p_expr_t *resolve_expr(asn1p_expr_t *, void *resolver_arg);
+static asn1f_tag_ref_f substitute_tag_number;
 static int note_identifiers(resolver_arg_t *rarg, asn1p_expr_t *expr);
 static int is_identifier_reference(const resolver_arg_t *rarg,
                                    const asn1p_ref_t *ref);
@@ -1006,6 +1007,13 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		return NULL;
 	}
 
+	/* "[n]" of a dummy value reference, now that n is known */
+	if(asn1f_walk_tag_refs(exc, substitute_tag_number, &rarg)
+	   || WITH_MODULE(exc->module, asn1f_resolve_tag_numbers(arg, exc))) {
+		errno = EPERM;
+		return NULL;
+	}
+
 	if(arg->opaque_instances) {
 		asn1f_opaque_instance_t *entry = calloc(1, sizeof(*entry));
 		asn1p_expr_t *saved = arg->expr;
@@ -1571,6 +1579,33 @@ substitute_value(resolver_arg_t *rarg, asn1p_value_t **v) {
 	asn1p_value_free(*v);
 	*v = copy;
 	return 1;
+}
+
+/*
+ * A tag number which is a dummy reference of the enclosing template takes the
+ * actual value (X.683 9.7), with the meaning which it had where it was
+ * written.
+ */
+static int
+substitute_tag_number(asn1p_expr_t *expr, struct asn1p_value_s **number_ref,
+		      asn1c_integer_t *tag_value, void *key) {
+	resolver_arg_t *rarg = key;
+	asn1p_expr_t *target;
+	asn1p_value_t *copy;
+
+	(void)expr;
+	(void)tag_value;
+	if((*number_ref)->type != ATV_REFERENCED) return 0;
+	target = find_target_specialization_byref(
+		rarg, (*number_ref)->value.reference);
+	if(!target || target->meta_type != AMT_VALUE || !target->value)
+		return 0;
+	copy = asn1p_value_clone(target->value);
+	if(!copy) return -1;
+	if(copy->type == ATV_REFERENCED && !copy->value.reference->module)
+		copy->value.reference->module = target->module;
+	*number_ref = copy;
+	return 0;
 }
 
 /*

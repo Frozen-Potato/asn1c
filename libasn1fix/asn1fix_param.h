@@ -1,6 +1,23 @@
 #ifndef	ASN1FIX_PARAMETERIZATION_H
 #define	ASN1FIX_PARAMETERIZATION_H
 
+/*
+ * cb() for each tag of expr, and of what is written in it, whose number is a
+ * DefinedValue: not 0 if one of the calls returned so.
+ */
+typedef int (asn1f_tag_ref_f)(asn1p_expr_t *expr,
+		struct asn1p_value_s **number_ref, asn1c_integer_t *tag_value,
+		void *key);
+int asn1f_walk_tag_refs(asn1p_expr_t *expr, asn1f_tag_ref_f *cb, void *key);
+
+/*
+ * Put the numbers in the place of the references of "[n]", before anything
+ * compares tags: 0, or -1 after a message.
+ */
+int asn1f_resolve_tag_numbers(arg_t *arg, asn1p_expr_t *expr);
+/* The same for a type which was read from a text of its own, now in place */
+int asn1f_resolve_parsed_tag_numbers(arg_t *arg, asn1p_expr_t *expr);
+
 asn1p_expr_t *asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_pspecs);
 
 int asn1f_expand_value_instances(arg_t *);

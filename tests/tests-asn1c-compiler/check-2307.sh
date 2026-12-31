@@ -1,8 +1,8 @@
 #!/bin/sh
 
-# Row 618: a tag number above 2^30-1 does not fit ber_tlv_tag_t. The module is
-# compiled as before, with one warning line for each type or component which
-# has such a tag; tag numbers up to 2^30-1 give none.
+# Row 618: ber_tlv_tag_t has 62 bits for a tag number. A module with a number
+# above 2^62-1 is compiled, with one warning line for each type or component
+# which has such a tag; tag numbers up to 2^62-1 give none.
 
 top_srcdir="${top_srcdir:-../..}"
 top_builddir="${top_builddir:-../..}"
@@ -15,18 +15,21 @@ fail=0
 
 cat > "$tmp/small.asn1" <<'EOT'
 ModuleSmallTags DEFINITIONS IMPLICIT TAGS ::= BEGIN
-	Edge ::= [1073741823] INTEGER
-	Pick ::= CHOICE { a [APPLICATION 1073741823] INTEGER, b [0] INTEGER }
+	Edge ::= [4611686018427387903] INTEGER
+	Last ::= [PRIVATE 4611686018427387903] INTEGER
+	Pick ::= CHOICE {
+		a [APPLICATION 4611686018427387903] INTEGER,
+		b [1073741824] INTEGER }
 END
 EOT
 cat > "$tmp/big.asn1" <<'EOT'
 ModuleBigTags DEFINITIONS IMPLICIT TAGS ::= BEGIN
-	Over ::= [1073741824] INTEGER
-	Far ::= [PRIVATE 4294967296] INTEGER
+	Over ::= [4611686018427387904] INTEGER
+	Far ::= [PRIVATE 9223372036854775807] INTEGER
 	Pick ::= CHOICE {
-		x [APPLICATION 1073741824] INTEGER,
+		x [APPLICATION 4611686018427387904] INTEGER,
 		y [APPLICATION 0] INTEGER }
-	Box{T} ::= SEQUENCE { t [2147483648] T }
+	Box{T} ::= SEQUENCE { t [4611686018427387905] T }
 	One ::= Box{INTEGER}
 	Two ::= Box{BOOLEAN}
 END
@@ -39,12 +42,12 @@ for m in small big; do
 		echo "FAIL: $m refused"; cat "$tmp/$m.log"; exit 1; }
 done
 if grep -q 'does not fit ber_tlv_tag_t' "$tmp/small.log"; then
-	echo "FAIL: a warning for 2^30-1"; fail=1
+	echo "FAIL: a warning for 2^62-1"; fail=1
 fi
-for want in '\[1073741824\] of Over at line 2' \
-	'\[PRIVATE 4294967296\] of Far at line 3' \
-	'\[APPLICATION 1073741824\] of x at line 5' \
-	'\[2147483648\] of t at line 7'; do
+for want in '\[4611686018427387904\] of Over at line 2' \
+	'\[PRIVATE 9223372036854775807\] of Far at line 3' \
+	'\[APPLICATION 4611686018427387904\] of x at line 5' \
+	'\[4611686018427387905\] of t at line 7'; do
 	n=$(grep -c "WARNING: The tag $want in module ModuleBigTags" "$tmp/big.log")
 	[ "$n" = 1 ] || { echo "FAIL: $n lines for $want"; fail=1; }
 done

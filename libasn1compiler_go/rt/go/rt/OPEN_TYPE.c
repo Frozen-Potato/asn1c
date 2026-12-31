@@ -60,7 +60,7 @@ int
 OPEN_TYPE_takes_any_tag(const asn_TYPE_member_t *elm) {
 	int depth;
 	for(depth = 0; depth < 100; depth++) {
-		if(elm->tag != (ber_tlv_tag_t)-1) return 0;
+		if(elm->tag != (ber_tlv_tag_t)-1 || elm->tag_mode) return 0;
 		if(elm->flags & ATF_OPEN_TYPE) return 1;
 		if(!elm->type || elm->type->op != &asn_OP_CHOICE
 		   || elm->type->elements_count != 1)

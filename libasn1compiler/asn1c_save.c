@@ -43,6 +43,91 @@ enum include_type_result {
     TI_INCLUDED_FROM_CMDLINE
 };
 
+/*
+ * The files written or copied into the output directory, each with the type
+ * it is of (NULL: a support file).
+ */
+static struct written_file {
+    char *name;
+    const asn1p_expr_t *type;
+} *written_files;
+static size_t written_count, written_size;
+
+static void
+written_add(const char *base, const char *ext, const asn1p_expr_t *type) {
+    size_t len = strlen(base) + strlen(ext) + 1;
+    char *name = malloc(len);
+    size_t i;
+
+    assert(name);
+    snprintf(name, len, "%s%s", base, ext);
+    for(i = 0; i < written_count; i++) {
+        if(strcmp(written_files[i].name, name) == 0) {
+            free(name);
+            return;
+        }
+    }
+    if(written_count == written_size) {
+        written_size = written_size ? 2 * written_size : 128;
+        written_files = realloc(written_files,
+                                written_size * sizeof(written_files[0]));
+        assert(written_files);
+    }
+    written_files[written_count].name = name;
+    written_files[written_count].type = type;
+    written_count++;
+}
+
+/* Equal but for the case of ASCII letters, whatever the locale is */
+static int
+differ_in_case_only(const char *a, const char *b) {
+    int differ = 0;
+    for(; *a && *b; a++, b++) {
+        int x = *a, y = *b;
+        if(x != y) differ = 1;
+        if(x >= 'A' && x <= 'Z') x += 'a' - 'A';
+        if(y >= 'A' && y <= 'Z') y += 'a' - 'A';
+        if(x != y) return 0;
+    }
+    return differ && !*a && !*b;
+}
+
+static void
+written_describe(const struct written_file *f, char *buf, size_t size) {
+    if(f->type) {
+        snprintf(buf, size, "%s (type %s at line %d of module %s)", f->name,
+                 f->type->Identifier, f->type->_lineno,
+                 f->type->module->ModuleName);
+    } else {
+        snprintf(buf, size, "%s (support file)", f->name);
+    }
+}
+
+/*
+ * One warning for each two files which a file system that does not keep the
+ * case apart (Windows, macOS) takes for one. Frees the list.
+ */
+static void
+written_report(arg_t *arg) {
+    size_t i, j;
+    for(i = 0; i < written_count; i++) {
+        for(j = i + 1; j < written_count; j++) {
+            char x[1024], y[1024];
+            if(!differ_in_case_only(written_files[i].name,
+                                    written_files[j].name))
+                continue;
+            written_describe(&written_files[i], x, sizeof(x));
+            written_describe(&written_files[j], y, sizeof(y));
+            WARNING("The files %s and %s differ only in case: one overwrites "
+                    "the other on Windows and macOS", x, y);
+        }
+    }
+    for(i = 0; i < written_count; i++) free(written_files[i].name);
+    free(written_files);
+    written_files = NULL;
+    written_count = written_size = 0;
+}
+
 static int asn1c_dump_streams(arg_t *arg, asn1c_dep_chainset *, const char *, int, char **);
 static int asn1c_print_streams(arg_t *arg);
 static int asn1c_save_streams(arg_t *arg, asn1c_dep_chainset *, const char *,
@@ -491,6 +576,7 @@ asn1c_save_compiled_output(arg_t *arg, const char *datadir, const char *destdir,
     constants_failed = generate_constant_file(arg, have_types ? deps : NULL,
                                               datadir, destdir);
     asn1c_dep_chainset_free(deps);
+    written_report(arg);
     if(constants_failed && !have_types && !ret)
         ret = -1;
 
@@ -983,6 +1069,9 @@ asn1c_save_streams(arg_t *arg, asn1c_dep_chainset *deps, const char *destdir,
 	free(tmpname_c);
 	free(tmpname_h);
 
+	written_add(filename, ".c", expr);
+	written_add(filename, ".h", expr);
+
 	safe_fprintf(stderr, "Compiled %s%s.c%s\n",
 		destdir, filename, c_retained);
 	safe_fprintf(stderr, "Compiled %s%s.h%s\n",
@@ -1121,6 +1210,12 @@ asn1c_copy_over(arg_t *arg, const char *destdir, const char *path,
 			failed = real_copy(path, fname);
 		}
 	}
+	if(fname && (!failed || errno == EEXIST)) {
+		const char *slash = strrchr(fname, '/');
+		int saved_errno = errno;	/* for the report below */
+		written_add(slash ? slash + 1 : fname, "", NULL);
+		errno = saved_errno;
+	}
 	if(failed) {
 		if(errno == EEXIST) {
 			struct stat sb1, sb2;
@@ -1173,6 +1268,7 @@ generate_pdu_collection_file(arg_t *arg, const char *destdir) {
 	}
     safe_fwrite(buf->buffer, buf->length, 1, fp);
     fclose(fp);
+    written_add("pdu_collection", ".c", NULL);
 
 	safe_fprintf(stderr, "Generated pdu_collection.c\n");
     return 0;
@@ -1723,6 +1819,17 @@ names_of_headers(arg_t *arg, const asn1c_dep_chainset *deps,
     return names;
 }
 
+/*
+ * Whether there is a number to write: the body of a parameterized value
+ * assignment may be a reference (X.683 8.1), which is none.
+ */
+static int
+is_integer_constant(const asn1p_expr_t *expr) {
+    return expr->meta_type == AMT_VALUE
+           && expr->expr_type == ASN_BASIC_INTEGER
+           && expr->value && expr->value->type == ATV_INTEGER;
+}
+
 /* How the constant of a value is written */
 enum constant_kind { CK_MACRO, CK_ENUM, CK_SIGNED, CK_UNSIGNED };
 
@@ -1819,8 +1926,7 @@ generate_constant_collection(arg_t *arg, const asn1c_dep_chainset *deps,
         int need_stdint = 0;
         TQ_FOR(mod, &(arg->asn->modules), mod_next) {
             TQ_FOR(arg->expr, &(mod->members), next) {
-                if(arg->expr->meta_type == AMT_VALUE
-                   && arg->expr->expr_type == ASN_BASIC_INTEGER) {
+                if(is_integer_constant(arg->expr)) {
                     const char *lit = asn1p_c_literal(
                         arg->expr->value->value.v_integer);
                     asn1c_integer_t v = arg->expr->value->value.v_integer;
@@ -1853,7 +1959,7 @@ generate_constant_collection(arg_t *arg, const asn1c_dep_chainset *deps,
             if(arg->expr->meta_type != AMT_VALUE)
                 continue;
 
-            if(arg->expr->expr_type == ASN_BASIC_INTEGER) {
+            if(is_integer_constant(arg->expr)) {
                 char *name;
                 enum constant_kind kind;
                 asn1c_integer_t v = arg->expr->value->value.v_integer;
@@ -1926,6 +2032,7 @@ generate_constant_file(arg_t *arg, const asn1c_dep_chainset *deps,
         }
         safe_fwrite(buf->buffer, buf->length, 1, fp);
         fclose(fp);
+        written_add(filename, ".h", NULL);
     }
     safe_fprintf(stderr, "Generated %s.h\n", filename);
     free(filename);

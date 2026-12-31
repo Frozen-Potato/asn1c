@@ -313,15 +313,17 @@ process_line(const char *fname, char *line, int lineno) {
 	}
     /* clang-format on */
 
-    unsigned long tag_value_UL;
+    unsigned long long tag_value_ULL;
     errno = 0;
-    if(!*tcl_pos || ((tag_value_UL = strtoul(tcl_pos, 0, 10)) > UINT_MAX)
+    if(!*tcl_pos
+       /* two bits of ber_tlv_tag_t are the class */
+       || ((tag_value_ULL = strtoull(tcl_pos, 0, 10)) > ((ber_tlv_tag_t)-1 >> 2))
        || errno) {
         fprintf(stderr, "%s: Invalid tag value (%c) at line %d\n", fname,
                 *tcl_pos, lineno);
         exit(EX_DATAERR);
     } else {
-        tag_value = tag_value_UL;
+        tag_value = tag_value_ULL;
     }
     tlv_tag = ((tag_value << 2) | tag_class);
 

@@ -84,7 +84,8 @@ ber_tlv_tag_snprint(ber_tlv_tag_t tag, char *buf, size_t size) {
 	case ASN_TAG_CLASS_PRIVATE:	type = "PRIVATE ";	break;
 	}
 
-	ret = snprintf(buf, size, "[%s%u]", type, ((unsigned)tag) >> 2);
+	ret = snprintf(buf, size, "[%s%" ASN_PRIuMAX "]", type,
+		(uintmax_t)BER_TAG_VALUE(tag));
 	if(ret <= 0 && size) buf[0] = '\0';	/* against broken libc's */
 
 	return ret;

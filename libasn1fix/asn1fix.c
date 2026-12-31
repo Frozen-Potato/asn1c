@@ -336,6 +336,24 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 	/* before any lookup in an IMPORTS clause */
 	asn1f_resolve_imports(&arg);
 
+	/* "[n]" is "[7]" from here on (X.680 31.2.1) */
+	ret = 0;
+	TQ_FOR(arg.mod, &asn->modules, mod_next) {
+		asn1p_expr_t *expr;
+		arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
+		TQ_FOR(expr, &arg.mod->members, next) {
+			arg.expr = expr;
+			if(asn1f_resolve_tag_numbers(&arg, expr)) ret = -1;
+		}
+		asn1_namespace_free(arg.ns);
+		arg.ns = NULL;
+	}
+	if(ret) {
+		memset(&a1f_replace_me_with_proper_interface_arg, 0,
+		       sizeof(arg_t));
+		return -1;
+	}
+
     TQ_FOR(arg.mod, &asn->modules, mod_next) {
         arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
         ret = asn1f_resolve_parameterized_sets(&arg);

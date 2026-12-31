@@ -1,0 +1,83 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2681
+
+ModuleTagRefs
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2681 }
+	DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+	-- ClassNumber ::= number | DefinedValue (X.680 31.2.1, 31.2.3)
+
+IMPORTS imp FROM ModuleTagDefs;
+
+	Named ::= INTEGER { seven(7) }
+	Small ::= INTEGER (0..100)
+
+	Pick ::= CHOICE {
+		a [n3] INTEGER,
+		b [APPLICATION n9] INTEGER,
+		c [PRIVATE ModuleTagRefs.n4] INTEGER,
+		d [imp] INTEGER,
+		e [chain] INTEGER,	-- 5
+		f [small] INTEGER,	-- 17
+		g [seven] INTEGER,	-- 7
+		h [ModuleTagDefs.imp2] INTEGER,
+		i [big] INTEGER
+	}
+
+	Nest ::= [APPLICATION n3] EXPLICIT [PRIVATE n4] EXPLICIT [n5] INTEGER
+
+	List ::= SEQUENCE OF [n5] INTEGER
+
+	P{INTEGER:k} ::= SEQUENCE { a [k] INTEGER }
+	P1 ::= P{n3}
+	P2 ::= P{n4}
+	Q{INTEGER:k} ::= SEQUENCE { in P{k}, s SEQUENCE OF [k] INTEGER }
+	Q1 ::= Q{n5}
+
+	val{INTEGER:k} INTEGER ::= n9
+	R ::= SEQUENCE { r [val{1}] INTEGER }
+
+	Base ::= SEQUENCE { m [n3] INTEGER }
+	Comp ::= SEQUENCE { COMPONENTS OF Base, t [n4] INTEGER }
+
+	KIND ::= CLASS {
+		&id INTEGER UNIQUE,
+		&fix [n3] INTEGER OPTIONAL,
+		&Type DEFAULT [n9] INTEGER
+	} WITH SYNTAX { &id [KEY &fix] [TYPE &Type] }
+
+	obj{INTEGER:k} KIND ::= { 4 TYPE [k] INTEGER }
+	o KIND ::= obj{n5}
+	Set{INTEGER:k} KIND ::= { { 5 TYPE SEQUENCE { z [k] INTEGER } } }
+
+	Frame{KIND:Kinds} ::= SEQUENCE {
+		id [n3] KIND.&id({Kinds}),
+		value [n4] KIND.&Type({Kinds}{@id})
+	}
+	Frames ::= Frame{{ { 1 } | { 2 KEY 7 TYPE [n4] INTEGER }
+		| { 3 TYPE SEQUENCE OF [n5] INTEGER } | o | Set{n9} }}
+
+	chain INTEGER ::= chain2
+	chain2 INTEGER ::= n5
+	small Small ::= 17
+	seven Named ::= seven
+	big INTEGER ::= 4294967296
+	n3 INTEGER ::= 3
+	n4 INTEGER ::= 4
+	n5 INTEGER ::= 5
+	n9 INTEGER ::= 9
+END
+
+ModuleTagDefs
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2681 defs(1) }
+	DEFINITIONS ::=
+BEGIN
+	imp INTEGER ::= 11
+	imp2 INTEGER ::= 12
+END

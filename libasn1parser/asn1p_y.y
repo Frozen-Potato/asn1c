@@ -3599,6 +3599,12 @@ TagTypeValue:
 		memset(&$$, 0, sizeof($$));
 		$$.tag_class = $2.tag_class;
 		$$.tag_value = $3;
+	}
+	/* ClassNumber ::= number | DefinedValue (X.680 31.2.1) */
+	| '[' TagClass DefinedValue ']' {
+		memset(&$$, 0, sizeof($$));
+		$$.tag_class = $2.tag_class;
+		$$.number_ref = $3;
 	};
 
 TagClass:

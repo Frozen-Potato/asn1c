@@ -89,8 +89,8 @@ static enum asn1p_expr_type expr_utag2type[35] __attribute__ ((unused)) = {
  */
 #define	ASN_UNIVERSAL_TAG2TYPE(utag)					\
 	(								\
-	(((int)(utag)) < 0						\
-	|| ((int)(utag)) >= (int)(sizeof(expr_utag2type)		\
+	(((intmax_t)(utag)) < 0						\
+	|| ((intmax_t)(utag)) >= (intmax_t)(sizeof(expr_utag2type)	\
 		/ sizeof(expr_utag2type[0])))				\
 		? 0							\
 		: expr_utag2type[(int)(utag)]				\

@@ -5,6 +5,8 @@
 #ifndef	_BER_TLV_TAG_H_
 #define	_BER_TLV_TAG_H_
 
+#include <asn_system.h>		/* for uint64_t */
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -15,7 +17,11 @@ enum asn_tag_class {
 	ASN_TAG_CLASS_CONTEXT		= 2,	/* 0b10 */
 	ASN_TAG_CLASS_PRIVATE		= 3	/* 0b11 */
 };
-typedef unsigned ber_tlv_tag_t;	/* BER TAG from Tag-Length-Value */
+/*
+ * BER TAG from Tag-Length-Value. X.680 31.2.3 sets no upper limit for a tag
+ * number: 62 bits of it fit, the other two are the class.
+ */
+typedef uint64_t ber_tlv_tag_t;
 
 /*
  * Tag class is encoded together with tag value for optimization purposes.

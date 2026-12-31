@@ -184,3 +184,179 @@ asn1f_fetch_tags(asn1p_t *asn, asn1_namespace_t *ns, asn1p_module_t *mod, asn1p_
 	*tags_r = tags;
 	return count;
 }
+
+static int
+walk_constraint_tags(const asn1p_constraint_t *ct, asn1f_tag_ref_f *cb,
+		     void *key) {
+	const asn1p_value_t *v[4];
+	unsigned int i;
+	int ret = 0;
+
+	if(!ct) return 0;
+	v[0] = ct->containedSubtype;
+	v[1] = ct->value;
+	v[2] = ct->range_start;
+	v[3] = ct->range_stop;
+	for(i = 0; i < 4; i++)
+		if(v[i] && v[i]->type == ATV_TYPE)
+			ret |= asn1f_walk_tag_refs(v[i]->value.v_type, cb, key);
+	for(i = 0; i < ct->el_count; i++)
+		ret |= walk_constraint_tags(ct->elements[i], cb, key);
+	return ret;
+}
+
+int
+asn1f_walk_tag_refs(asn1p_expr_t *expr, asn1f_tag_ref_f *cb, void *key) {
+	asn1p_expr_t *m;
+	int ret = 0;
+	int n;
+
+	if(!expr) return 0;
+	if(expr->tag.number_ref)
+		ret |= cb(expr, &expr->tag.number_ref, &expr->tag.tag_value,
+			  key);
+	for(n = 0; n < expr->tag.inner_count; n++)
+		if(expr->tag.inner[n].number_ref)
+			ret |= cb(expr, &expr->tag.inner[n].number_ref,
+				  &expr->tag.inner[n].tag_value, key);
+	TQ_FOR(m, &(expr->members), next)
+		ret |= asn1f_walk_tag_refs(m, cb, key);
+	if(expr->rhs_pspecs)
+		ret |= asn1f_walk_tag_refs(expr->rhs_pspecs, cb, key);
+	ret |= walk_constraint_tags(expr->constraints, cb, key);
+	if(expr->value && expr->value->type == ATV_TYPE)
+		ret |= asn1f_walk_tag_refs(expr->value->value.v_type, cb, key);
+	/* "&Type DEFAULT [n] INTEGER" */
+	if(expr->marker.default_value
+	   && expr->marker.default_value->type == ATV_TYPE)
+		ret |= asn1f_walk_tag_refs(
+			expr->marker.default_value->value.v_type, cb, key);
+	return ret;
+}
+
+/* The named number "name" of the type of the value "v" (X.680 19.12) */
+static asn1p_expr_t *
+named_number(arg_t *arg, asn1p_expr_t *v, const char *name) {
+	asn1p_expr_t *t = v;
+	int hops;
+
+	for(hops = 0; t && hops < 32; hops++) {
+		asn1p_expr_t *m;
+		TQ_FOR(m, &(t->members), next)
+			if(m->expr_type == A1TC_UNIVERVAL && m->Identifier
+			   && !strcmp(m->Identifier, name) && m->value)
+				return m;
+		if(t->expr_type != A1TC_REFERENCE || !t->reference) break;
+		t = WITH_MODULE(t->module,
+				asn1f_lookup_symbol(arg, NULL, t->reference));
+	}
+	return NULL;
+}
+
+/*
+ * The number which the DefinedValue of a ClassNumber stands for: a value of
+ * an integer type which is not negative (X.680 31.2.3).  NULL, or why not.
+ */
+static const char *
+tag_number(arg_t *arg, asn1p_module_t *mod, const asn1p_value_t *v,
+	   asn1c_integer_t *num) {
+	int hops;
+
+	for(hops = 0; hops < 1000; hops++) {
+		asn1p_expr_t *expr, *type, *item;
+		asn1p_module_t *m;
+		asn1p_ref_t *ref;
+
+		if(v->type == ATV_INTEGER) {
+			if(v->value.v_integer < 0) return "is negative";
+			*num = v->value.v_integer;
+			return NULL;
+		}
+		if(v->type != ATV_REFERENCED) return "is not of type INTEGER";
+		ref = v->value.reference;
+		m = ref->module ? ref->module : mod;
+		/* (a parameterized value is instantiated by the lookup) */
+		expr = WITH_MODULE(m, asn1f_lookup_symbol(arg, v->pspecs, ref));
+		if(!expr) return "is not defined";
+		if(expr->meta_type != AMT_VALUE
+		   || expr->expr_type == A1TC_UNIVERVAL || !expr->value)
+			return "is not a value";
+		if(expr->lhs_params && !v->pspecs) return "needs actual parameters";
+		type = WITH_MODULE(expr->module,
+				   asn1f_find_terminal_type(arg, expr));
+		if(!type || type->expr_type != ASN_BASIC_INTEGER)
+			return "is not of type INTEGER";
+		v = expr->value;
+		mod = expr->module;
+		if(v->type == ATV_REFERENCED && !v->pspecs
+		   && v->value.reference->comp_count == 1
+		   && (item = named_number(
+			       arg, expr, v->value.reference->components[0].name))) {
+			v = item->value;
+			mod = item->module ? item->module : mod;
+		}
+	}
+	return "is defined in terms of itself";
+}
+
+struct resolve_key {
+	arg_t *arg;
+	const asn1p_paramlist_t *params;
+};
+
+static int
+resolve_tag_ref(asn1p_expr_t *expr, struct asn1p_value_s **number_ref,
+		asn1c_integer_t *tag_value, void *keyp) {
+	struct resolve_key *key = keyp;
+	arg_t *arg = key->arg;
+	const asn1p_value_t *v = *number_ref;
+	asn1p_module_t *mod = expr->module ? expr->module : arg->mod;
+	const char *why;
+	int i;
+
+	/* a dummy reference hides the value of the name (X.683 8.4) */
+	if(key->params && v->type == ATV_REFERENCED
+	   && v->value.reference->comp_count == 1)
+		for(i = 0; i < key->params->params_count; i++)
+			if(!strcmp(key->params->params[i].argument,
+				   v->value.reference->components[0].name))
+				return 0;
+
+	why = tag_number(arg, mod, v, tag_value);
+	*number_ref = NULL;
+	if(!why) return 0;
+	FATAL("The tag number \"%s\" at line %d in module %s %s "
+	      "(X.680 31.2.3)",
+	      v->type == ATV_INTEGER
+		      ? asn1p_itoa(v->value.v_integer)
+		      : asn1f_printable_value((asn1p_value_t *)(uintptr_t)v),
+	      expr->_lineno, mod->ModuleName, why);
+	*tag_value = 0;
+	return -1;
+}
+
+/* The module of the text which was parsed is gone: it stands for expr's */
+static int
+rehome_tag_ref(asn1p_expr_t *expr, struct asn1p_value_s **number_ref,
+	       asn1c_integer_t *tag_value, void *key) {
+	(void)tag_value;
+	(void)key;
+	if((*number_ref)->type == ATV_REFERENCED)
+		(*number_ref)->value.reference->module = expr->module;
+	return 0;
+}
+
+int
+asn1f_resolve_parsed_tag_numbers(arg_t *arg, asn1p_expr_t *expr) {
+	asn1f_walk_tag_refs(expr, rehome_tag_ref, NULL);
+	return asn1f_resolve_tag_numbers(arg, expr);
+}
+
+int
+asn1f_resolve_tag_numbers(arg_t *arg, asn1p_expr_t *expr) {
+	struct resolve_key key;
+
+	key.arg = arg;
+	key.params = expr->lhs_params;
+	return asn1f_walk_tag_refs(expr, resolve_tag_ref, &key) ? -1 : 0;
+}

@@ -2191,6 +2191,30 @@ run_flat_names() {
     ) || { echo "run-e2e: 797-flat-names: go test failed" >&2; return 1; }
 }
 
+# X.682 10.15: a further object set on a component which "@" names.
+run_further_set() {
+    echo "== run-e2e: 2690-further-set-of-reference =="
+    work="$tmp/furtherset"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+            -gen-JER -pdu=auto -D "$work/c" -Fgo="$work/go" 2690-further-set-of-reference.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2690-further-set-of-reference: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2690_further_set_test.go" "$work/go/"
+    (
+        cd "$work/go" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 2690-further-set-of-reference: go test failed" >&2; return 1; }
+}
+
 # Row 582: WITH COMPONENTS on EXTERNAL (read through a view of the value) and
 # EMBEDDED PDV is checked.
 run_associated_inner() {
@@ -2423,6 +2447,7 @@ run_xsize
 run_dopen
 run_no_compound
 run_flat_names
+run_further_set
 run_associated_inner
 run_table_value_set
 run_constraints2570

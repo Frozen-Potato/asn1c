@@ -436,6 +436,15 @@ typedef struct asn_TYPE_member_s {
 /*
  * BER tag to element number mapping.
  */
+/*
+ * A tag of -1 marks a member without a tag of its own (untagged CHOICE, ANY,
+ * open type). [PRIVATE 4611686018427387903] has the same bits: such a member
+ * has a tagging mode, or its type has the tag.
+ */
+#define ASN_MEMBER_UNTAGGED(elm)                        \
+    ((elm)->tag == (ber_tlv_tag_t)-1 && !(elm)->tag_mode \
+     && !(elm)->type->tags_count)
+
 typedef struct asn_TYPE_tag2member_s {
     ber_tlv_tag_t el_tag;   /* Outmost tag of the member */
     unsigned el_no;         /* Index of the associated member, base 0 */

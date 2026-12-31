@@ -1,0 +1,46 @@
+
+-- OK: Everything is fine
+
+Module2690
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2690 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A component which "@" names is "constrained by the same object set as the
+-- referencing component" (X.682 10.15) also when a further set is written
+-- on it (X.680 49.1), and both sets apply to it.
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+VL ::= CLASS { &Id INTEGER, &Type } WITH SYNTAX { &Id &Type }
+
+S1 CL ::= { {1 INTEGER} | {2 BOOLEAN} | {3 NULL} }
+S2 CL ::= { {1 INTEGER} | {2 BOOLEAN} }
+E2 CL ::= { {1 INTEGER} | {2 BOOLEAN}, ... }
+V1 VL ::= { {{1} INTEGER} | {{2} BOOLEAN} | {{3} NULL} }
+V2 VL ::= { {{1} INTEGER} | {{2} BOOLEAN} }
+
+P{CL:Set} ::= CL.&id ({Set})
+PV{VL:Set} ::= VL.&Id ({Set})
+Q ::= CL.&id ({S1})
+Q1 ::= Q
+Q2 ::= Q1
+Narrow ::= Q ({S2})
+Top ::= P{{S1}} ({S2})
+
+Param ::= SEQUENCE { a P{{S1}} ({S2}), v CL.&Type ({S1}{@a}) }
+Named ::= SEQUENCE { a Q ({S2}), v CL.&Type ({S1}{@a}) }
+Chain ::= SEQUENCE { a Q2 ({S2}), v CL.&Type ({S1}{@a}) }
+Within ::= SEQUENCE { a Narrow, v CL.&Type ({S1}{@a}) }
+Above ::= SEQUENCE { a Top, v CL.&Type ({S1}{@a}) }
+Open ::= SEQUENCE { a Q ({E2}), v CL.&Type ({S1}{@a}) }
+
+Holder{CL:Set} ::= SEQUENCE { a P{{Set}} ({S2}), v CL.&Type ({Set}{@a}) }
+Held ::= Holder{{S1}}
+
+Alone ::= SEQUENCE { a P{{S1}} ({S2}) }
+Pick ::= CHOICE { a P{{S1}} ({S2}), b BOOLEAN }
+Listed ::= SEQUENCE { a SEQUENCE OF P{{S1}} ({S2}) }
+Sets ::= SEQUENCE { a PV{{V1}} ({V2}) }
+
+END

@@ -4058,6 +4058,11 @@ _asn1f_assign_unmarked(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 
         expr->parent_expr = NULL;
         asn1p_expr_set_source(expr, arg->expr->module, arg->expr->_lineno);
+        if(asn1f_resolve_parsed_tag_numbers(arg, expr)) {
+            asn1p_delete(asn);
+            free(mivr);
+            return -1;
+        }
         _asn1f_type_marks(arg, expr);
         expr->_type_unique_index = counter;
         _asn1f_field_type_at_home(arg, cell->field, type_expr, expr);
@@ -6709,7 +6714,8 @@ _asn1f_pset_instance_text(arg_t *arg, asn1p_expr_t *pset,
                 size_t open = i;
                 while(open && (isspace((unsigned char)body[open - 1])
                                || body[open - 1] == '.')) open--;
-                if(after == '('
+                if(!(lastc == '[' && after == ']')	/* "[k]" */
+                   && (after == '('
                    || (after == ':' && (c + 1 >= blen || body[c + 1] != ':'))
                    || (item && idlist[depth])
                    /* "{ name value }" of a member the body declares */
@@ -6720,7 +6726,7 @@ _asn1f_pset_instance_text(arg_t *arg, asn1p_expr_t *pset,
                             dpos, body + i, j - i))
                    || (open && body[open - 1] == '('
                        && _asn1f_type_declares(arg, pmod, body, open - 1,
-                            body + i, j - i)))
+                            body + i, j - i))))
                     hit = -1;
             }
             if(g_kept_dummies && is_dummy_name && hit < 0)
@@ -7420,6 +7426,11 @@ _asn1f_hoist_text(arg_t *arg, asn1p_expr_t *expr, const char *intext,
     }
     set->parent_expr = NULL;
     asn1p_expr_set_source(set, arg->mod, lineno);
+    if(asn1f_resolve_parsed_tag_numbers(arg, set)) {
+        asn1p_delete(asn);
+        free(notation);
+        return NULL;
+    }
     /* the class: the reference of the field without its last component */
     cref = asn1p_ref_clone((asn1p_ref_t *)(uintptr_t)fref);
     free(cref->components[cref->comp_count - 1].name);

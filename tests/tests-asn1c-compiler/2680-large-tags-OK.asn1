@@ -1,0 +1,69 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2680
+
+ModuleLargeTags
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2680 }
+	DEFINITIONS IMPLICIT TAGS ::=
+BEGIN
+
+	-- Tag numbers around 2^29, 2^30, 2^32 and up to 2^62-1
+	-- (X.680 31.2.3 sets no upper limit)
+
+	Pick ::= CHOICE {
+		a [536870911] INTEGER,			-- 2^29-1
+		b [536870912] INTEGER,			-- 2^29
+		c [1073741823] INTEGER,			-- 2^30-1
+		d [1073741824] INTEGER,			-- 2^30
+		e [APPLICATION 4294967296] BOOLEAN,	-- 2^32
+		f [PRIVATE 4611686018427387903] INTEGER	-- 2^62-1
+	}
+
+	Nest ::= [APPLICATION 4294967296] EXPLICIT
+		[PRIVATE 4611686018427387903] EXPLICIT Over
+	Over ::= [1073741824] INTEGER
+
+	List ::= SEQUENCE OF [PRIVATE 4611686018427387903] INTEGER
+
+	Bag ::= SET OF Pick
+
+	Seq ::= SEQUENCE {
+		u CHOICE { p [4294967297] INTEGER, q [2] INTEGER } OPTIONAL,
+		a [PRIVATE 4611686018427387903] INTEGER OPTIONAL,
+		b [1] INTEGER OPTIONAL,
+		...,
+		x [1073741824] INTEGER OPTIONAL
+	}
+
+	Tail ::= SEQUENCE {
+		b [1] INTEGER,
+		u CHOICE { p [3] INTEGER } OPTIONAL,
+		...
+	}
+
+	Set ::= SET {
+		a [4294967296] INTEGER,
+		b [1073741824] BOOLEAN,
+		c [0] NULL,
+		u CHOICE { p [4294967297] INTEGER, q [1] INTEGER }
+	}
+
+	Box{T} ::= SEQUENCE { t [2147483648] T }
+	Boxed ::= Box{INTEGER}
+
+	Parts ::= SEQUENCE { COMPONENTS OF Boxed, y [4611686018427387902] NULL }
+
+	KIND ::= CLASS { &id INTEGER UNIQUE, &Type }
+		WITH SYNTAX { &id &Type }
+	Kinds KIND ::= { { 1 Over } | { 2 [4294967296] INTEGER } }
+
+	Frame ::= SEQUENCE {
+		id [4611686018427387902] KIND.&id({Kinds}),
+		value [4611686018427387903] KIND.&Type({Kinds}{@id})
+	}
+
+END

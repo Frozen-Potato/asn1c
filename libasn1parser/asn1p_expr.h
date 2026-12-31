@@ -263,6 +263,13 @@ typedef struct asn1p_expr_s {
 		} tag_mode;
 		asn1c_integer_t tag_value;
 		/*
+		 * "[n]": the DefinedValue written as ClassNumber (X.680
+		 * 31.2.1). The fixer puts its number into tag_value and
+		 * clears this; a dummy reference keeps it until the type is
+		 * instantiated. Shared by the copies of the tag, never freed.
+		 */
+		struct asn1p_value_s *number_ref;
+		/*
 		 * The further tags of "[1] [2] Type" (X.680 31.2.1), outermost
 		 * first. Every tag which has one inside is EXPLICIT: an
 		 * IMPLICIT one takes its place (X.690 8.14.4).
@@ -273,6 +280,7 @@ typedef struct asn1p_expr_s {
 			enum asn1p_tag_class_e tag_class;
 			enum asn1p_tag_mode_e tag_mode;
 			asn1c_integer_t tag_value;
+			struct asn1p_value_s *number_ref;
 		} inner[ASN1P_INNER_TAGS_MAX];
 	} tag;
     enum asn1p_jer_base64 jer_base64;

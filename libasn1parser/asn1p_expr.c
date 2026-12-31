@@ -528,6 +528,7 @@ asn1p_tag_nth(const struct asn1p_type_tag_s *tag, int n) {
 	t.tag_class = n ? tag->inner[n - 1].tag_class : tag->tag_class;
 	t.tag_mode = n ? tag->inner[n - 1].tag_mode : tag->tag_mode;
 	t.tag_value = n ? tag->inner[n - 1].tag_value : tag->tag_value;
+	t.number_ref = n ? tag->inner[n - 1].number_ref : tag->number_ref;
 	return t;
 }
 
@@ -546,6 +547,7 @@ asn1p_tag_wrap(struct asn1p_type_tag_s *tag,
 			/* X.690 8.14.4: it replaces the tag inside */
 			tag->tag_class = o.tag_class;
 			tag->tag_value = o.tag_value;
+			tag->number_ref = o.number_ref;
 		} else {
 			if(tag->inner_count == ASN1P_INNER_TAGS_MAX) return -1;
 			memmove(&tag->inner[1], &tag->inner[0],
@@ -553,9 +555,11 @@ asn1p_tag_wrap(struct asn1p_type_tag_s *tag,
 			tag->inner[0].tag_class = tag->tag_class;
 			tag->inner[0].tag_mode = tag->tag_mode;
 			tag->inner[0].tag_value = tag->tag_value;
+			tag->inner[0].number_ref = tag->number_ref;
 			tag->inner_count++;
 			tag->tag_class = o.tag_class;
 			tag->tag_value = o.tag_value;
+			tag->number_ref = o.number_ref;
 			tag->tag_mode = TM_EXPLICIT;
 		}
 	}

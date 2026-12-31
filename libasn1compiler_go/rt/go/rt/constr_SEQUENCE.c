@@ -1074,7 +1074,8 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			/* ... and resort to bsearch() */
 		}
 		for(n = edx; n < opt_edx_end; n++) {
-			if(BER_TAGS_EQUAL(tlv_tag, elements[n].tag)) {
+			if(BER_TAGS_EQUAL(tlv_tag, elements[n].tag)
+			   && !ASN_MEMBER_UNTAGGED(&elements[n])) {
 				/*
 				 * Found element corresponding to the tag
 				 * being looked at.
@@ -1178,7 +1179,7 @@ SEQUENCE__decode_ber(const asn_codec_ctx_t *opt_codec_ctx,
 			 */
 			size_t u;
 			for(u = edx; u < opt_edx_end; u++) {
-				if(elements[u].tag == (ber_tlv_tag_t)-1
+				if(ASN_MEMBER_UNTAGGED(&elements[u])
 				   && (elements[u].flags & ATF_OPEN_TYPE)
 				   && OPEN_TYPE_has_unknown(elements[u].type)) {
 					edx = u;
