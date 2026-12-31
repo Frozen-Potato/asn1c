@@ -243,7 +243,8 @@ nocn-all	OK
 nocn-default	OK	
 nocn-builtin	OK	
 nocn-unknown	OK	
-797-flat-member-refused	REFUSED	cannot both be generated
-797-flat-type-refused	REFUSED	cannot both be generated
+797-flat-member	OK
+797-flat-member-nocn	REFUSED	cannot both be generated
+797-flat-type	OK
 797-flat-leaf	OK
 797-flat-type-leaf	OK

@@ -237,6 +237,9 @@ asn1p_wsyntx_chunk_clone(asn1p_wsyntx_chunk_t *wc) {
 			break;
 		case WC_OPTIONALGROUP:
 			nc->content.syntax = asn1p_wsyntx_clone(wc->content.syntax);
+			/* the list knows its group, as in the parsed one */
+			if(nc->content.syntax)
+				nc->content.syntax->parent = nc;
 			break;
 		}
 	}

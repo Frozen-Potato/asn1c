@@ -131,4 +131,39 @@ out=$(cd "$tmp/modclash" && ${CC:-cc} -fsyntax-only -I. -I"$skel" use.c 2>&1) ||
 	echo "FAIL: dereferencing the clashing member does not compile"
 	echo "$out"; fail=1; }
 
+# The advice to use -fcompound-names is given where the flag helps: two
+# instances of a parameterized type which are two types (X.683 9.7) ...
+mkdir "$tmp/hint"
+cat >"$tmp/hint/two.asn1" <<'EOT'
+Two DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+S1 CL ::= { {1 INTEGER} }
+S2 CL ::= { {1 BOOLEAN} }
+PS{CL:X} CL ::= { X }
+P{CL:S} ::= SEQUENCE { i CL.&id ({S}), v CL.&T ({S}{@i}) }
+T ::= SEQUENCE { x P{{ PS{{S1}} | {2 NULL} }}, y P{{ PS{{S2}} | {2 NULL} }} }
+END
+EOT
+out=$(cd "$tmp/hint" && "$asn1c" -S "$skel" two.asn1 2>&1)
+rc=$?
+[ $rc != 0 ] || { echo "FAIL: two instances without the flag exited 0"; fail=1; }
+echo "$out" | grep -q 'Use "-fcompound-names"' || {
+	echo "FAIL: no advice for two instances"; echo "$out"; fail=1; }
+(cd "$tmp/hint" && "$asn1c" -S "$skel" -fcompound-names two.asn1 >/dev/null 2>&1) || {
+	echo "FAIL: two instances with -fcompound-names"; fail=1; }
+
+# ... and not where it does not help.
+cat >"$tmp/hint/pr.asn1" <<'EOT'
+Pr DEFINITIONS ::= BEGIN
+C ::= CHOICE { a NULL }
+C-PR ::= SEQUENCE { x NULL }
+END
+EOT
+out=$(cd "$tmp/hint" && "$asn1c" -S "$skel" pr.asn1 2>&1)
+rc=$?
+[ $rc != 0 ] || { echo "FAIL: C and C-PR exited 0"; fail=1; }
+if echo "$out" | grep -q 'Use "-fcompound-names"'; then
+	echo "FAIL: advice for a clash which the flag leaves"; fail=1
+fi
+
 exit $fail

@@ -1300,6 +1300,79 @@ fill_node(asn1p_constraint_t *node, struct sov_values *v) {
  * of a type it is derived from, textually dependent on a table constraint
  * through an "S.&v" (X.691 3.7.26)?  Then "(T)" is, too.
  */
+static void table_constraints(const asn1p_constraint_t *ct,
+		const asn1p_constraint_t **list, size_t *n, size_t max);
+static const asn1p_ref_t *table_set_ref(const asn1p_constraint_t *tc);
+
+/*
+ * "(CA.&v({S}))": a contained subtype whose type is a value or value set
+ * field under a simple table constraint has the values of that column of S
+ * (X.680 51.3, X.682 10.6 b, c), as "S.&v" stands for them.  Returns 0 when
+ * "cs" is no such type.  Else 1, and *out is "S.&v", or NULL where that
+ * cannot be written: a component relation, or a set which has no name.
+ */
+static int
+table_column(arg_t *arg, asn1p_module_t *mod, const asn1p_value_t *cs,
+		asn1p_ref_t **out) {
+	const asn1p_constraint_t *tc[2];
+	const asn1p_ref_t *ref, *set;
+	asn1p_expr_t *type, *cls, *field;
+	const asn1p_constraint_t *whole;
+	asn1p_ref_t first, *made;
+	arg_t other = *arg;
+	asn1p_module_t *named = NULL;
+	size_t n = 0;
+	int hops;
+
+	*out = NULL;
+	if(!cs || cs->type != ATV_TYPE) return 0;
+	type = cs->value.v_type;
+	other.eh = NULL;	/* only a look */
+	/* also through "M ::= CA.&v({S})", whose set is that of its module */
+	for(hops = 0; ; hops++) {
+		if(!type || type->expr_type != A1TC_REFERENCE
+		   || type->rhs_pspecs || !(ref = type->reference))
+			return 0;
+		if(ref->comp_count != 1 || hops == 8) break;
+		type = find_set(&other, mod, ref);
+		if(!type || type->meta_type != AMT_TYPEREF || type->lhs_params)
+			return 0;
+		mod = named = type->module;
+	}
+	if(ref->comp_count != 2 || ref->components[1].name[0] != '&')
+		return 0;
+	table_constraints(type->constraints, tc, &n, 2);
+	if(!n) return 0;
+	first = *ref;
+	first.comp_count = 1;
+	cls = asn1f_lookup_symbol(&other, NULL, &first);
+	if(cls) cls = asn1f_class_target(&other, cls);
+	if(!cls || cls->expr_type != A1TC_CLASSDEF) return 0;
+	field = asn1f_lookup_child(cls, ref->components[1].name);
+	if(!field || (field->expr_type != A1TC_CLASSFIELD_FTVFS
+		      && field->expr_type != A1TC_CLASSFIELD_FTVSFS))
+		return 0;
+	/* a value set field has its values in the named type already */
+	if(named && field->expr_type == A1TC_CLASSFIELD_FTVSFS)
+		return 0;
+	/* nothing else is written with the type, and no "@" */
+	whole = type->constraints;
+	while(whole->type == ACT_CA_SET && whole->el_count == 1)
+		whole = whole->elements[0];
+	if(n != 1 || whole != tc[0] || tc[0]->el_count != 1
+	   || !(set = table_set_ref(tc[0])))
+		return 1;
+	made = asn1p_ref_clone((asn1p_ref_t *)(uintptr_t)set);
+	if(!made || asn1p_ref_add_component(made, ref->components[1].name,
+			ref->components[1].lex_type)) {
+		asn1p_ref_free(made);
+		return 1;
+	}
+	if(named && !made->module) made->module = named;
+	*out = made;
+	return 1;
+}
+
 /*
  * What is taken away with EXCEPT must be known: of an extensible set there
  * may be more (X.681 12.9), so nothing is taken away then.  "written" keeps
@@ -1341,6 +1414,28 @@ depends_on_values_in(arg_t *arg, asn1p_module_t *mod,
 		if(cs->type == ATV_VALUESET)
 			return depends_on_values_in(arg, mod,
 				cs->value.constraint, seen);
+		{
+			/* a table constraint itself (X.691 10.3.6) */
+			asn1p_ref_t *column;
+			struct sov_values v;
+			int extensible = 0;
+			if(table_column(arg, mod, cs, &column)) {
+				if(column
+				   && sov_source(arg, column->module
+					? column->module : mod, column, &src) > 0
+				   && src.set) {
+					src.may_be_empty = 1;
+					if(!collect_values(arg, column->module
+						? column->module : mod,
+						column, &src, &v)) {
+						extensible = v.extensible;
+						asn1p_constraint_free(v.list);
+					}
+				}
+				asn1p_ref_free(column);
+				return extensible ? 3 : 1;
+			}
+		}
 		if(cs->type == ATV_REFERENCED) ref = cs->value.reference;
 		else if(cs->type == ATV_TYPE && cs->value.v_type
 			&& cs->value.v_type->expr_type == A1TC_REFERENCE
@@ -1404,6 +1499,36 @@ depends_on_values(arg_t *arg, asn1p_module_t *mod,
 	return found;
 }
 
+/*
+ * The contained subtype "ct" becomes the values of "column".  1: done, 0: the
+ * set does not give them (nothing is changed), -1: refused.
+ */
+static int
+expand_table_column(arg_t *arg, asn1p_constraint_t *ct, asn1p_ref_t *column,
+		asn1p_expr_type_e parent) {
+	asn1p_module_t *mod = column->module ? column->module
+		: ct->module ? ct->module : arg->mod;
+	struct sov src;
+	struct sov_values v;
+	asn1p_expr_type_e etype;
+
+	if(sov_source(arg, mod, column, &src) <= 0 || !src.set) return 0;
+	src.may_be_empty = 1;
+	src.table = 1;
+	if(collect_values(arg, mod, column, &src, &v)) return -1;
+	etype = field_type(arg, v.cls, v.field);
+	/* no value at all, or values which are not written: as before */
+	if((v.empty && !v.extensible) || v.open_values
+	   || (parent != A1TC_INVALID && etype != A1TC_INVALID
+	       && etype != parent)) {
+		asn1p_constraint_free(v.list);
+		return 0;
+	}
+	ct->written = ct->containedSubtype;
+	ct->containedSubtype = NULL;
+	return fill_node(ct, &v) ? -1 : 1;
+}
+
 /* The constraints of arg->expr, parent is the type they constrain, or 0. */
 static int
 expand_constraint(arg_t *arg, asn1p_constraint_t *ct,
@@ -1415,6 +1540,36 @@ expand_constraint(arg_t *arg, asn1p_constraint_t *ct,
 
 	if(!ct || ct->_table_values) return 0;
 	mod = ct->module ? ct->module : arg->mod;
+	if(ct->type == ACT_EL_TYPE && ct->containedSubtype) {
+		asn1p_ref_t *column;
+		if(table_column(arg, mod, ct->containedSubtype,
+				&column)) {
+			ret = column ? expand_table_column(arg, ct, column,
+					parent) : 0;
+			asn1p_ref_free(column);
+			if(ret) return ret < 0 ? -1 : 0;
+			{
+				/* a type is expanded again and again */
+				static const asn1p_module_t *told;
+				static int told_line;
+				if(told != arg->mod || told_line != ct->_lineno) {
+					told = arg->mod;
+					told_line = ct->_lineno;
+					WARNING("the values of the table "
+						"constraint of %s are not "
+						"checked in the contained "
+						"subtype at line %d (X.682 "
+						"10.6)",
+						asn1f_printable_reference(
+							ct->containedSubtype
+							->value.v_type
+							->reference),
+						ct->_lineno);
+				}
+			}
+			return 0;
+		}
+	}
 	ref = ct->type == ACT_EL_TYPE
 		? sov_reference(ct->containedSubtype) : NULL;
 	if(ref) {

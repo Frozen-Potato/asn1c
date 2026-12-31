@@ -578,3 +578,44 @@ aper_get_nsnnwn_ext(asn_per_data_t *pd) {
     if(len < 1 || len > 3 || repeat) return ASN__PER_BAD_NUMBER;
     return per_get_few_bits(pd, 8 * (int)len);
 }
+
+int
+per_get_preamble(asn_per_data_t *pd, int aper, uint8_t *dst, size_t n) {
+    size_t done = 0;
+    int repeat = 0;
+
+    if(n < 65536) return per_get_many_bits(pd, dst, 0, n) ? -1 : 0;
+
+    do {
+        ssize_t len = aper ? aper_get_length(pd, -1, -1, &repeat)
+                           : uper_get_length(pd, -1, 0, &repeat);
+        if(len < 0) return len;
+        if((size_t)len > n - done) return ASN__PER_BAD_NUMBER;
+        /* A fragment has a multiple of 16K bits: (done) stays on an octet */
+        if(len && per_get_many_bits(pd, dst + done / 8, 0, len)) return -1;
+        done += len;
+    } while(repeat);
+
+    return done == n ? 0 : ASN__PER_BAD_NUMBER;
+}
+
+static int
+per_put_preamble_length(asn_per_outp_t *po, int aper, size_t left) {
+    return (aper ? aper_put_length(po, -1, left)
+                 : uper_put_length(po, left, 0)) < 0 ? -1 : 0;
+}
+
+int
+per_put_preamble_bit(asn_per_outp_t *po, int aper, int bit, size_t i,
+                     size_t n) {
+    /* Fragments of 64K, one of 16K to 48K, then the rest below 16K */
+    if(n >= 65536 && (i % 65536 == 0 || i == n - n % 16384)
+       && per_put_preamble_length(po, aper, n - i))
+        return -1;
+    if(per_put_few_bits(po, bit, 1)) return -1;
+    /* #11.9.3.8.3: after a last fragment there is a length of 0 */
+    if(n >= 65536 && i + 1 == n && n % 16384 == 0
+       && per_put_preamble_length(po, aper, 0))
+        return -1;
+    return 0;
+}

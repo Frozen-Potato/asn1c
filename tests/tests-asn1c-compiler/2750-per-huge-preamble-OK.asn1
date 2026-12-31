@@ -1,0 +1,22 @@
+-- OK: Everything is fine
+
+-- X.691 19.3: from 64K optional components on, the preamble of a SEQUENCE or
+-- SET has a length determinant and is fragmented (11.9.3.8). The test gives
+-- these two types that many members.
+
+ModuleTestPerHugePreamble { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2750 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+Seq ::= SEQUENCE {
+	a	NULL OPTIONAL,
+	...
+}
+
+Set ::= SET {
+	a	NULL OPTIONAL,
+	...
+}
+
+END

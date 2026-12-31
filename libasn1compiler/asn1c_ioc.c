@@ -880,10 +880,6 @@ asn1c_ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct) {
             t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, (asn1p_expr_t *)(uintptr_t)v);
             if(!t) return 0;
             if(!ioc_value_type_supported(t->expr_type)) return 0;
-            /* a REAL held as a float (X.696 12.2) has no static form here */
-            if(t->expr_type == ASN_BASIC_REAL
-               && ioc_real_kind(arg, &row->column[cn]) == IOC_REAL_FLOAT)
-                return 0;
         }
     }
     return 1;
@@ -1266,9 +1262,10 @@ ioc_field_repr(arg_t *arg, const struct asn1p_ioc_cell_s *cell) {
     if(is_struct < 0) return -1;
     if(is_struct) return IOC_AS_STRUCT;
     if(asn1f_find_terminal_type_ex(arg->asn, arg->ns, cell->value)->expr_type
-           != ASN_BASIC_REAL
-       && asn1c_type_fits_long(arg, ioc_cell_repr_type(cell))
-              == FL_FITS_UNSIGN)
+           == ASN_BASIC_REAL)
+        return ioc_real_kind(arg, cell) == IOC_REAL_FLOAT ? IOC_AS_FLOAT
+                                                          : IOC_AS_SIGNED;
+    if(asn1c_type_fits_long(arg, ioc_cell_repr_type(cell)) == FL_FITS_UNSIGN)
         return IOC_AS_UNSIGNED;
     return IOC_AS_SIGNED;
 }
@@ -1615,12 +1612,9 @@ emit_ioc_value_text(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
         case ASN_BASIC_REAL:
             switch(ioc_real_kind(arg, cell)) {
             case IOC_REAL_FLOAT:
-                FATAL("The REAL value field %s of the class is constrained "
-                      "to what a float holds (X.696 12.2) and the C "
-                      "structure holds it as a float: no table value is "
-                      "made for it (the X.682 10.6 b table constraint is "
-                      "valid ASN.1)", cell->field->Identifier);
-                return -1;
+                prim_type = "float";
+                primitive_representation = 1;
+                break;
             case IOC_REAL_DOUBLE:
                 prim_type = "double";
                 primitive_representation = 1;

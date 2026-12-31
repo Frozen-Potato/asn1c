@@ -237,6 +237,7 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
         *pred = strdup("1");
         return 1;
     case ASN_BASIC_REAL: {
+        int is_float = 0;
         double d;
         char lit[64];
         const char *w = "";
@@ -252,6 +253,7 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
             ctx->wide_nr = save_nr; ctx->wide_hit = save_hit;
             if(ctx->bag->failed) return 0;
             if(lk == GLEAF_BIGREAL) goto xer_pred;
+            is_float = lk == GLEAF_REAL32;
         }
         if(!default_real_value(v, &d, &w) || d != d
            || d > 1.7976931348623157e308 || d < -1.7976931348623157e308) {
@@ -261,10 +263,12 @@ ioc_id_pred(struct walk_ctx *ctx, asn1p_expr_t *field, asn1p_expr_t *cv,
         snprintf(lit, sizeof lit, "%.17g", d);
         if(!strpbrk(lit, ".eE")) strcat(lit, ".0");
         /* the same number: plus zero and minus zero are two values */
-        p = malloc(strlen(lit) + 64);
+        p = malloc(strlen(lit) + 128);
         if(!p) return 0;
-        sprintf(p, "memcmp(&($ID), (const double[]){ %s }, sizeof(double)) == 0",
-                lit);
+        /* a float id is widened, which changes no value */
+        sprintf(p, "memcmp(%s($ID)%s, (const double[]){ %s }, sizeof(double)) == 0",
+                is_float ? "(const double[]){ " : "&",
+                is_float ? " }" : "", lit);
         *pred = p;
         return 1;
     }

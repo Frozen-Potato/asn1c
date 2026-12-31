@@ -79,6 +79,260 @@ asn1f_lookup_in_module(asn1p_module_t *mod, const char *name) {
     return expr;
 }
 
+/*
+ * X.680 14.4: a module uses the name of an assignment only where it assigns
+ * or imports it. Published modules leave names out of their IMPORTS, so such
+ * a name is still taken from a module named there for other symbols. One
+ * such module: warned of. Several: the order of the clauses would choose the
+ * meaning, refused. An identifier of a NamedNumberList, Enumeration or
+ * NamedBitList (13.18) where the type of that list governs is resolved by
+ * the governor and does not come here.
+ */
+struct unimported {
+	asn1p_module_t *mod;		/* Where the name is written */
+	char *name;
+	int lineno;
+	int written;			/* On that line of the module's file */
+	struct unimported *next;
+};
+static struct unimported *g_unimported;
+
+void
+asn1f_forget_unimported(void) {
+	while(g_unimported) {
+		struct unimported *u = g_unimported;
+		g_unimported = u->next;
+		free(u->name);
+		free(u);
+	}
+}
+
+/* The next character of the file, with one of look-ahead */
+struct text {
+	FILE *f;
+	int next;
+};
+
+static int
+text_get(struct text *t) {
+	int c = t->next;
+	t->next = getc(t->f);
+	return c;
+}
+
+/*
+ * Is (name) written at this place of the file, outside comments (X.680 12.6)
+ * and strings? A name in the text of a parameterized definition is looked up
+ * where the instance is made, with the lines of that place: it is not there.
+ * The line of a reference may be the one after it (so the last line with text
+ * before is read too), or the first one of a braced block which holds it (so
+ * that block is read). A file may hold several modules: only the text of
+ * (module) counts.
+ */
+static int
+written_at(const char *file, const char *module, int lineno,
+		const char *name) {
+	/* Longer words are none of those looked for */
+	size_t size = strlen(name) + strlen(module) + sizeof("DEFINITIONS") + 1;
+	char *word = malloc(size);
+	size_t at = 0;			/* Length of the word read */
+	int inside = 0, mine = 0, headed = 0, macro = 0;
+	int line = 1, depth = 0;
+	int dashes = 0, comments = 0, quote = 0;
+	int text = 0, has = 0;		/* Of this line */
+	int before = 0, found = 0;
+	struct text t;
+
+	if(!word || !file || lineno < 1 || !(t.f = fopen(file, "rb"))) {
+		free(word);
+		return 0;
+	}
+	t.next = getc(t.f);
+	while(!found) {
+		int c = text_get(&t);
+		int code = !dashes && !comments && !quote;
+		int in_word = code && c != EOF && (isalnum(c)
+			|| (c == '-' && t.next != '-'));
+
+		if(in_word) {
+			if(at < size - 1) word[at] = c;
+			at++;
+			text = 1;
+			continue;
+		}
+		if(at) {
+			word[at < size ? at : size - 1] = '\0';
+			at = 0;
+			if(!inside) {
+				/* "Name { ... } DEFINITIONS" */
+				if(!strcmp(word, "DEFINITIONS")) {
+					inside = 1;
+					text = has = before = 0;
+				} else if(!headed && !depth) {
+					headed = 1;
+					mine = !strcmp(word, module);
+				}
+			} else if(!strcmp(word, "MACRO")) {
+				macro = 1;	/* It has an END of its own */
+			} else if(!strcmp(word, "END")) {
+				if(!macro) inside = headed = 0;
+				macro = 0;
+			} else if(mine && !strcmp(word, name)) {
+				has = 1;
+			}
+		}
+
+		if(c == '\n' || c == EOF) {
+			if(line >= lineno) {
+				found = has || (line == lineno && before);
+				if(depth <= 0 || c == EOF) break;
+			} else if(text) {
+				before = has;
+			}
+			if(c == EOF) break;
+			line++;
+			dashes = text = has = 0;
+		} else if(quote) {
+			if(c == quote) quote = 0;
+		} else if(dashes) {
+			if(c == '-' && t.next == '-') {
+				text_get(&t);
+				dashes = 0;
+			}
+		} else if(c == '/' && t.next == '*') {
+			text_get(&t);
+			comments++;
+		} else if(comments) {
+			if(c == '*' && t.next == '/') {
+				text_get(&t);
+				comments--;
+			}
+		} else if(c == '-' && t.next == '-') {
+			text_get(&t);
+			dashes = 1;
+		} else {
+			if(c == '"' || c == '\'') quote = c;
+			/* the braces of a module header, or of the block */
+			if((!inside || line >= lineno) && c == '{') depth++;
+			if((!inside || line >= lineno) && c == '}') depth--;
+			if(!isspace(c)) text = 1;
+		}
+	}
+	fclose(t.f);
+	free(word);
+	return found;
+}
+
+static void
+note_unimported(asn1p_module_t *mod, const char *name, int lineno) {
+	struct unimported *u;
+
+	for(u = g_unimported; u; u = u->next)
+		if(u->mod == mod && !strcmp(u->name, name)
+		   && (u->written || u->lineno == lineno))
+			return;
+	u = calloc(1, sizeof(*u));
+	if(!u || !(u->name = strdup(name))) {
+		free(u);
+		return;
+	}
+	u->mod = mod;
+	u->lineno = lineno;
+	u->written = written_at(mod->source_file_name,
+		asn1p_module_written_name(mod), lineno, name);
+	u->next = g_unimported;
+	g_unimported = u;
+}
+
+static int
+imports_list_has(const asn1p_module_t *mod, const char *name) {
+	asn1p_xports_t *xp;
+	asn1p_expr_t *tc;
+
+	TQ_FOR(xp, &(mod->imports), xp_next) {
+		TQ_FOR(tc, &(xp->xp_members), next) {
+			if(!strcmp(name, tc->Identifier)) return 1;
+		}
+	}
+	return 0;
+}
+
+/* One message for each name and module; -1 if one is refused */
+int
+asn1f_report_unimported(arg_t *arg) {
+	struct unimported *u;
+	asn1p_module_t *saved = arg->mod;
+	int ret = 0;
+
+	for(u = g_unimported; u; u = u->next) {
+		asn1p_module_t **source = NULL;
+		size_t count = 0, size = 0, i, length = 0;
+		asn1p_xports_t *xp;
+		char *list;
+
+		if(!u->written)
+			continue;
+		TQ_FOR(xp, &(u->mod->imports), xp_next) {
+			asn1p_module_t *from;
+			arg->mod = u->mod;
+			from = asn1f_lookup_module(arg, xp->fromModuleName,
+					xp->identifier.oid);
+			if(!from || !genhash_get(from->members_hash, u->name)
+			   || !exports_name(from, u->name, strlen(u->name)))
+				continue;
+			for(i = 0; i < count && source[i] != from; i++);
+			if(i < count) continue;
+			if(count == size) {
+				asn1p_module_t **more;
+				size = size ? 2 * size : 4;
+				more = realloc(source, size * sizeof(source[0]));
+				if(!more) break;
+				source = more;
+			}
+			source[count++] = from;
+			length += strlen(from->ModuleName) + 5;
+		}
+		if(!count || !(list = malloc(length + 1))) {
+			free(source);
+			continue;
+		}
+		list[0] = '\0';
+		/* In the order of the names, not of the IMPORTS clauses */
+		for(i = 0; i < count; i++) {
+			size_t j, first = i;
+			asn1p_module_t *m;
+			for(j = i + 1; j < count; j++)
+				if(strcmp(source[j]->ModuleName,
+					  source[first]->ModuleName) < 0)
+					first = j;
+			m = source[first];
+			source[first] = source[i];
+			source[i] = m;
+			if(i) strcat(list, i + 1 < count ? ", " : " and ");
+			strcat(list, m->ModuleName);
+		}
+		arg->mod = u->mod;
+		if(count > 1) {
+			FATAL("\"%s\", used in module %s at line %d, is neither "
+				"assigned nor imported there (X.680 14.4), and "
+				"modules %s each assign it: import it from one "
+				"of them", u->name, u->mod->ModuleName,
+				u->lineno, list);
+			ret = -1;
+		} else {
+			WARNING("\"%s\", used in module %s at line %d, is neither "
+				"assigned nor imported there (X.680 14.4): it is "
+				"taken from module %s. Add it to IMPORTS",
+				u->name, u->mod->ModuleName, u->lineno, list);
+		}
+		free(list);
+		free(source);
+	}
+	arg->mod = saved;
+	asn1f_forget_unimported();
+	return ret;
+}
+
 asn1p_module_t *
 asn1f_lookup_in_imports(arg_t *arg, asn1p_module_t *mod, const char *name) {
 	asn1p_xports_t *xp;
@@ -521,6 +775,11 @@ asn1f_lookup_symbol_impl(arg_t *arg, asn1p_expr_t *rhs_pspecs, const asn1p_ref_t
             /* Search inside the IMPORTS section of the given module */
             imports_from =
                 asn1f_lookup_in_imports(arg, ns_el->u.space.module, identifier);
+            if(imports_from && ref->module == ns_el->u.space.module
+               && !(ref->module->_tags & MT_STANDARD_MODULE)
+               && !imports_list_has(ref->module, identifier)
+               && genhash_get(imports_from->members_hash, identifier))
+                note_unimported(ref->module, identifier, ref->_lineno);
             if(imports_from) {
 
                 if(namespace_switches++ > 10 /* Arbitrary constant */) {

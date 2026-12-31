@@ -1,0 +1,28 @@
+
+-- OK: Everything is fine
+
+Module2742
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2742 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- Two instances whose difference asn1c cannot decide are two types, each
+-- with the constraints of its own actual parameter (X.683 9.7). This module
+-- compiles without -fcompound-names: no inner name clashes.
+
+Vx{INTEGER:Vs} ::= SEQUENCE { v INTEGER (Vs) }
+Sz{OCTET STRING:Os} ::= SEQUENCE { v OCTET STRING (Os) }
+Fr{IA5String:As} ::= SEQUENCE { v IA5String (As) }
+
+T ::= SEQUENCE {
+	a Vx{{0..3, ...}},
+	b Vx{{0..9, ...}},
+	c Sz{{OCTET STRING (SIZE(1))}},
+	d Sz{{OCTET STRING (SIZE(2))}},
+	e Fr{{IA5String (FROM("a"))}},
+	f Fr{{IA5String (FROM("b"))}},
+	g Vx{{0..3, ...}}
+}
+
+END

@@ -13,6 +13,7 @@ static int _asn1f_parse_class_object_data(arg_t *, asn1p_expr_t *eclass,
 		struct asn1p_ioc_row_s *row, asn1p_wsyntx_t *syntax,
 		const uint8_t *buf, const uint8_t *bend,
 		int optional_mode, const uint8_t **newpos, int counter, ptrdiff_t written);
+extern arg_t a1f_replace_me_with_proper_interface_arg;
 static void _asn1f_unmark_body_values(asn1p_t *asn, char *text);
 static char *_asn1f_unglue_comments(const char *t, size_t len);
 static char *_asn1f_unglue_names(arg_t *arg, asn1p_expr_t *pset,
@@ -4919,6 +4920,9 @@ _asn1f_strip_marks_value(asn1p_value_t *v, int depth) {
        && (strstr((char *)v->value.string.buf, ASN1F_DEFAULTS)
            || strstr((char *)v->value.string.buf, ASN1F_BODY_VALUE)
            || strstr((char *)v->value.string.buf, ASN1F_BODY_TYPE))) {
+        /* without memory the lookups tell instances apart by the text */
+        if(!v->marked_text)
+            v->marked_text = strdup((char *)v->value.string.buf);
         _asn1f_unmark_body_values(NULL, (char *)v->value.string.buf);
         _asn1f_unmark_body_types(NULL, (char *)v->value.string.buf, 1);
         char *at;
@@ -8978,6 +8982,7 @@ struct body_names {
     asn1p_module_t *there;  /* set when an instance is made: the user */
     asn1p_expr_t *cls;  /* of def, an object or an object set */
     int failed;
+    int constrained_by;     /* In the braces of CONSTRAINED BY */
 };
 
 /* Without memory the answer is never "all right" */
@@ -9082,7 +9087,7 @@ _bn_check(struct body_names *bn, const char *name, int assigned_only) {
     asn1p_module_t *mod = bn->def->module;
     asn1p_xports_t *xp;
     asn1p_expr_t *tc;
-    int i;
+    int i, nowhere;
 
     for(i = 0; i < bn->def->lhs_params->params_count; i++)
         if(bn->def->lhs_params->params[i].argument
@@ -9095,9 +9100,12 @@ _bn_check(struct body_names *bn, const char *name, int assigned_only) {
               || !asn1f_check_known_external_type(name)) {
         return;
     }
+    /* a name assigned nowhere is left to others, but told of where it is
+     * written for CONSTRAINED BY: nothing else reads that */
+    nowhere = assigned_only && !genhash_get(bn->assigned, name);
     /* a reference in upper case is never an identifier */
     if((islower((unsigned char)name[0]) && genhash_get(bn->known, name))
-       || (assigned_only && !genhash_get(bn->assigned, name))
+       || (nowhere && !bn->constrained_by)
        || asn1f_lookup_in_module(mod, name))
         return;
     TQ_FOR(xp, &(mod->imports), xp_next) {
@@ -9106,6 +9114,22 @@ _bn_check(struct body_names *bn, const char *name, int assigned_only) {
         }
     }
     if(genhash_get(bn->told, name)) return;
+    if(nowhere) {
+        /* one warning; a later use may still refuse the name */
+        char *key = malloc(strlen(name) + 2);
+        if(key) sprintf(key, "?%s", name);
+        if(!key || genhash_get(bn->told, key)
+           || genhash_add(bn->told, key, key)) {
+            free(key);
+            return;
+        }
+        arg->mod = mod;
+        WARNING("\"%s\" in CONSTRAINED BY of the parameterized definition "
+                "\"%s\" at line %d of module \"%s\" is not defined "
+                "(X.680 14.4)",
+                name, bn->def->Identifier, bn->def->_lineno, mod->ModuleName);
+        return;
+    }
     {
         char *key = strdup(name);
         if(!key || genhash_add(bn->told, key, key)) {
@@ -9272,7 +9296,16 @@ _bn_element(struct body_names *bn, const asn1p_constraint_t *ct,
     unsigned int i;
     if(!ct) return;
     _bn_value(bn, ct->containedSubtype);
-    if(!component) _bn_value(bn, ct->value);
+    if(!component) {
+        /* "{ {...} }" of a table constraint has the form too, marked */
+        int ctdby = ct->type == ACT_CT_CTDBY && ct->value
+            && ct->value->type == ATV_UNPARSED
+            && strncmp((const char *)ct->value->value.string.buf,
+                       "{ --OBJSET--", 12);
+        bn->constrained_by += ctdby;
+        _bn_value(bn, ct->value);
+        bn->constrained_by -= ctdby;
+    }
     _bn_value(bn, ct->encoding);
     _bn_value(bn, ct->range_start);
     _bn_value(bn, ct->range_stop);
@@ -9381,12 +9414,17 @@ asn1f_check_body_names(arg_t *arg) {
 void
 asn1f_tell_body_names(arg_t *arg, asn1p_expr_t *def, asn1p_module_t *there) {
     struct body_names bn;
+    arg_t told;
 
     if(!def->module || !there || def->module == there
        || (def->module->_tags & MT_STANDARD_MODULE))
         return;
     memset(&bn, 0, sizeof(bn));
-    bn.arg = arg;
+    /* an instance which is made by a lookup without messages is made
+     * once: its names are told all the same */
+    told = *arg;
+    if(!told.eh) told.eh = a1f_replace_me_with_proper_interface_arg.eh;
+    bn.arg = &told;
     bn.def = def;
     bn.there = there;
     bn.cls = _bn_class_of(arg, def->module, def->reference);

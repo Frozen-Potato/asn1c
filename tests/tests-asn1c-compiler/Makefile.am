@@ -138,3 +138,5 @@ dist_check_SCRIPTS += check-2723.sh
 dist_check_SCRIPTS += check-2647.sh
 dist_check_SCRIPTS += check-2650.sh
 dist_check_SCRIPTS += check-2651.sh
+dist_check_SCRIPTS += check-2751.sh
+dist_check_SCRIPTS += check-2752.sh

@@ -1,0 +1,57 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2735
+
+-- "INTEGER (CA.&v({S}))": a contained subtype whose type is a value or value
+-- set field under a simple table constraint has the values of that column
+-- (X.680 51.3, X.682 10.6 b, c), also through a named type, in unions,
+-- intersections and after EXCEPT.  It is not PER-visible (X.691 10.3.6).
+
+ModuleContainedColumn
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2735 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS LC, LS, M2 FROM ModuleContainedColumnLib;
+CA ::= CLASS { &id INTEGER UNIQUE, &v INTEGER, &Ss INTEGER } WITH SYNTAX { ID &id V &v SS &Ss }
+S CA ::= { {ID 1 V 2 SS {1..3}} | {ID 2 V 9 SS {7}} }
+E CA ::= { {ID 1 V 2 SS {1..3}} | {ID 2 V 9 SS {7}}, ... }
+N ::= CA.&Ss({S})
+M ::= CA.&v({S})
+P{CA:Set} ::= INTEGER (CA.&v({Set}))
+T ::= SEQUENCE {
+ v INTEGER (CA.&v({S})) OPTIONAL,
+ u INTEGER (CA.&Ss({S}) | 12) OPTIONAL,
+ i INTEGER (CA.&Ss({S}) ^ (0..2)) OPTIONAL,
+ x INTEGER (0..15 EXCEPT CA.&Ss({S})) OPTIONAL,
+ r INTEGER (0..15) (CA.&Ss({S})) OPTIONAL,
+ w INTEGER (0..15 | CA.&v({S})) OPTIONAL,
+ e INTEGER (CA.&v({E})) OPTIONAL,
+ f INTEGER (0..15 EXCEPT CA.&v({E})) OPTIONAL,
+ n INTEGER (N) OPTIONAL,
+ m INTEGER (M | 20) OPTIONAL,
+ p P{{S}} OPTIONAL,
+ c INTEGER (LC.&v({LS})) OPTIONAL,
+ q INTEGER (M2 | 20) OPTIONAL,
+ z SEQUENCE (SIZE (CA.&v({S}))) OF BOOLEAN OPTIONAL
+}
+
+END
+
+ModuleContainedColumnLib
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2735 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+LC ::= CLASS { &v INTEGER } WITH SYNTAX { V &v }
+LS LC ::= { {V 4} | {V 6} }
+CB ::= CLASS { &w INTEGER } WITH SYNTAX { W &w }
+SB CB ::= { {W 2} }
+M2 ::= CB.&w({SB})
+
+END

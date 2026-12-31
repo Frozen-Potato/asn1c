@@ -1,0 +1,6 @@
+-- no-compound-names
+FlatNameN DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+S ::= SEQUENCE { m SEQUENCE { x INTEGER } OPTIONAL, m-flat SEQUENCE { y BOOLEAN } OPTIONAL }
+
+END

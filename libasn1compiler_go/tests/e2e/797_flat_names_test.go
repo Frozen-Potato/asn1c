@@ -65,4 +65,21 @@ func TestFlatNames(t *testing.T) {
 	// X and X-flat in two modules
 	fnRT(t, "FnFour", `{"a":"u","b":1099511627776}`, &fnb.FnFour{A: fn.FnFarU, B: 1 << 40},
 		(*fnb.FnFour).Encode, (*fnb.FnFour).EncodeUPER, fnb.DecodeFnFour, fnb.DecodeUPERFnFour)
+	// X-flat with a struct or enum name of its own, between types and between
+	// members written in place
+	i, q := int64(7), true
+	fnRT(t, "FsAll", `{"a":{"x":5},"b":"s2","c":{"z":true},"d":{"i":7},`+
+		`"e":{"y":true},"f":[1,2],"g":{"y":9},"h":{"x":3},"i":{"q":true},`+
+		`"j":{"v":1,"next":{"v":2}},"k":{"w":true},"l":8,`+
+		`"m":{"x":4},"m-flat":{"y":true}}`,
+		&fn.FsAll{A: fn.FsSeq{X: 5}, B: fn.FsSeqFlatS2,
+			C: fn.FsSeqFlatAsn1cgoTag{Z: true},
+			D: fn.FsCho{Present: fn.FsChoPrI, I: &i},
+			E: fn.FsChoFlat{Y: true}, F: fn.FsList{1, 2},
+			G: fn.FsListFlat{Y: 9}, H: fn.FsSet{X: 3},
+			I: fn.FsSetFlat{Present: fn.FsSetFlatPrQ, Q: &q},
+			J: fn.FsRec{V: 1, Next: &fn.FsRec{V: 2}},
+			K: fn.FsRecFlat{W: true}, L: 8,
+			M: fn.FsAllM{X: 4}, MFlat: fn.FsAllMFlat{Y: true}},
+		(*fn.FsAll).Encode, (*fn.FsAll).EncodeUPER, fn.DecodeFsAll, fn.DecodeUPERFsAll)
 }

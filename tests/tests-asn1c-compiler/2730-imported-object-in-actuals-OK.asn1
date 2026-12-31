@@ -1,0 +1,63 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2730
+
+-- A parameterized object of another module written in the braces of an actual
+-- parameter: the names of its body are those of its module, also where the
+-- module which uses it has other definitions of the same names (X.683 9.8),
+-- the actual parameters are those of the module which writes them.
+ModuleImportedObjectActuals
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2730 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS C, TT, po, pv, pe, pt, pbad, PS, bad FROM ModuleImportedObjectActualsLib;
+
+I ::= INTEGER (0..255)
+max INTEGER ::= 200
+E ::= ENUMERATED { z, y, x }
+o C ::= { ID 6 TY I }
+
+Two ::= TT{{ po{4} | po{5} }}
+Mix ::= TT{{ po{4} | bad | { ID 2 TY I } | o }}
+Val ::= TT{{ pv{4} }}
+Arg ::= TT{{ pv{max} }}
+Enu ::= TT{{ pe{4} }}
+Typ ::= TT{{ pt{I, 4} }}
+-- this module's own I beside that of the other module, in both orders
+Own ::= SEQUENCE { p TT{{ { ID 4 TY I } }}, q TT{{ po{4} }} }
+Nwo ::= SEQUENCE { q TT{{ po{7} }}, p TT{{ { ID 7 TY I } }} }
+
+nine C ::= po{9}
+Set C ::= { po{8} }
+Nam ::= TT{{ nine | Set }}
+
+-- invalid, a dummy is not used (X.683 8.6), but read: the same names
+Unu ::= TT{{ pbad{3} }}
+
+END
+
+ModuleImportedObjectActualsLib
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2730 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+TT{C:Set} ::= SEQUENCE { a C.&id ({Set}), v C.&T ({Set}{@a}) }
+I ::= INTEGER (0..7)
+max INTEGER ::= 7
+E ::= ENUMERATED { x, y, z }
+po{INTEGER:k} C ::= { ID k TY I }
+pv{INTEGER:k} C ::= { ID k TY INTEGER (0..k) }
+pe{INTEGER:k} C ::= { ID k TY E }
+pt{Ty, INTEGER:k} C ::= { ID k TY SEQUENCE { d Ty, i I } }
+PS{INTEGER:k} C ::= { { ID k TY I } }
+bad C ::= { ID 1 TY BOOLEAN }
+pbad{INTEGER:k} C ::= { ID 3 TY I }
+
+END

@@ -1714,7 +1714,7 @@ SET__encode_per_ordered(const asn_TYPE_descriptor_t *td, const void *sptr,
         (const asn_SET_specifics_t *)td->specifics;
     asn_enc_rval_t er = {0, 0, 0};
     int n_extensions = 0;
-    size_t i;
+    size_t i, bit = 0, roms = 0;
 
     if(specs->first_extension >= 0) {
         n_extensions = SET__extensions(td, sptr, 0, 0, aper);
@@ -1725,6 +1725,8 @@ SET__encode_per_ordered(const asn_TYPE_descriptor_t *td, const void *sptr,
     }
 
     /* Presence bitmap of the optional root members, canonical order. */
+    for(i = 0; i < nroots; i++)
+        if(td->elements[order[i]].optional) roms++;
     for(i = 0; i < nroots; i++) {
         asn_TYPE_member_t *elm = &td->elements[order[i]];
         const void *memb_ptr;
@@ -1743,7 +1745,7 @@ SET__encode_per_ordered(const asn_TYPE_descriptor_t *td, const void *sptr,
         }
         if(present && SEQUENCE_member_is_default(elm, *memb_ptr2))
             present = 0;
-        if(per_put_few_bits(po, present, 1)) {
+        if(per_put_preamble_bit(po, aper, present, bit++, roms)) {
             ASN__ENCODE_FAILED;
         }
     }
@@ -1922,7 +1924,12 @@ SET__decode_per_work(const asn_codec_ctx_t *opt_codec_ctx,
         if(!w->opres) {
             ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
         }
-        if(per_get_many_bits(pd, w->opres, 0, roms)) ASN__PER_STARVED(opt_codec_ctx, td, pd);
+        {
+            int rc = per_get_preamble(pd, aper, w->opres, roms);
+            if(rc == ASN__PER_BAD_NUMBER)
+                ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+            if(rc) ASN__PER_STARVED(opt_codec_ctx, td, pd);
+        }
         opmd.buffer = w->opres;
         opmd.nbits = roms;
     }

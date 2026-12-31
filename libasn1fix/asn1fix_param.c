@@ -13,6 +13,15 @@
  */
 #define	ASN1F_MAX_SPEC_NESTING	64
 
+/*
+ * An actual parameter which holds the one before it, "P{{V, ...}}" in the body
+ * of P (not allowed in a recursion, X.683 8.7), about doubles at each nesting
+ * and takes all memory long before the limit above.  Both bounds have to be
+ * passed: the parts of the actual parameters and the nesting.
+ */
+#define	ASN1F_MAX_SPEC_ACTUAL	20000
+#define	ASN1F_SPEC_ACTUAL_NESTING	8
+
 /* The dummies which a type written there may name, and what was handed */
 struct note_scope {
 	const asn1p_paramlist_t *params;
@@ -491,6 +500,22 @@ resolve_braced_pspecs(resolver_arg_t *rarg, asn1p_expr_t *pspecs) {
 	}
 }
 
+/* How many parts the constraint (or set) c has, those of sets in it too */
+static size_t
+constraint_parts(const asn1p_constraint_t *c) {
+	size_t n = 1;
+	unsigned i;
+
+	if(!c) return 0;
+	for(i = 0; i < c->el_count; i++)
+		n += constraint_parts(c->elements[i]);
+	if(c->containedSubtype && c->containedSubtype->type == ATV_VALUESET)
+		n += constraint_parts(c->containedSubtype->value.constraint);
+	if(c->value && c->value->type == ATV_VALUESET)
+		n += constraint_parts(c->value->value.constraint);
+	return n;
+}
+
 /* Whether clone is one of the specializations of expr. */
 static int
 is_specialization_of(const arg_t *arg, const asn1p_expr_t *clone,
@@ -610,6 +635,70 @@ substitute_dummy_type(resolver_arg_t *rarg, asn1p_expr_t *exc) {
 	}
 	asn1p_expr_free(nex);
 	return 0;
+}
+
+/*
+ * "&d X" of a parameterized class, X a dummy written in capital letters
+ * only, is read as the field of a class X.  With a type as the actual
+ * parameter it is a field of that type (X.681 14.3, X.683 9.2): it is given
+ * the form of such a field while the instance is copied, so that X is
+ * replaced as in any other.  is_typed_field() says whether "f" is one.
+ */
+static int
+is_typed_field(arg_t *arg, const asn1p_expr_t *def, asn1p_expr_t *rhs_pspecs,
+	       const asn1p_expr_t *f) {
+	asn1p_expr_t *ap;
+	int k = 0;
+
+	if(def->meta_type != AMT_OBJECTCLASS
+	   || (f->expr_type != A1TC_CLASSFIELD_OFS
+	       && f->expr_type != A1TC_CLASSFIELD_OSFS)
+	   || !f->reference || f->reference->comp_count != 1
+	   || TQ_FIRST(&f->members))
+		return 0;
+	TQ_FOR(ap, &rhs_pspecs->members, next) {
+		const struct asn1p_param_s *pm;
+		asn1p_expr_t *t;
+		int saved_errno = errno;
+		if(k >= def->lhs_params->params_count) break;
+		pm = &def->lhs_params->params[k++];
+		if(pm->governor || pm->governor_expr || !pm->argument
+		   || strcmp(pm->argument, f->reference->components[0].name))
+			continue;
+		if(ap->meta_type == AMT_OBJECTCLASS) return 0;
+		if(ap->expr_type != A1TC_REFERENCE || !ap->reference) return 1;
+		t = WITH_MODULE(ap->module ? ap->module : arg->mod,
+				asn1f_lookup_symbol(arg, NULL, ap->reference));
+		if(t) t = asn1f_class_target(arg, t);
+		errno = saved_errno;
+		return !t || (t->expr_type != A1TC_CLASSDEF
+			      && t->meta_type != AMT_OBJECTCLASS);
+	}
+	return 0;
+}
+
+/* The field takes the form of a field of a type, or (on = 0) its own again */
+static void
+set_typed_field(asn1p_expr_t *f, int on) {
+	if(on) {
+		asn1p_expr_t *type = asn1p_expr_new(f->_lineno, f->module);
+		if(!type) return;	/* refused as before */
+		type->expr_type = A1TC_REFERENCE;
+		type->meta_type = AMT_TYPEREF;
+		type->reference = asn1p_ref_clone(f->reference);
+		if(!type->reference) {
+			asn1p_expr_free(type);
+			return;
+		}
+		asn1p_expr_add(f, type);
+		f->expr_type = f->expr_type == A1TC_CLASSFIELD_OFS
+			? A1TC_CLASSFIELD_FTVFS : A1TC_CLASSFIELD_FTVSFS;
+	} else {
+		asn1p_expr_t *type = TQ_REMOVE(&f->members, next);
+		asn1p_expr_free(type);
+		f->expr_type = f->expr_type == A1TC_CLASSFIELD_FTVFS
+			? A1TC_CLASSFIELD_OFS : A1TC_CLASSFIELD_OSFS;
+	}
 }
 
 asn1p_expr_t *
@@ -889,6 +978,26 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	for(a = parent; a; a = a->spec_parent)
 		if(is_specialization_of(arg, a, expr))
 			nesting++;
+	if(nesting >= ASN1F_SPEC_ACTUAL_NESTING) {
+		const asn1p_expr_t *ap;
+		size_t parts = 0;
+		TQ_FOR(ap, &rhs_pspecs->members, next)
+			parts += constraint_parts(ap->constraints);
+		if(parts > ASN1F_MAX_SPEC_ACTUAL) {
+			if(!(expr->_mark & TM_BROKEN)) {
+				expr->_mark |= TM_BROKEN;
+				FATAL("Parameterized type %s at line %d expands "
+					"without end: the actual parameter grows "
+					"in each specialization within its own "
+					"(%d nested specializations, the last one "
+					"at line %d; X.683 8.7)", expr->Identifier,
+					expr->_lineno, nesting,
+					rhs_pspecs->_lineno);
+			}
+			errno = EPERM;
+			return NULL;
+		}
+	}
 	if(nesting >= ASN1F_MAX_SPEC_NESTING) {
 		if(!(expr->_mark & TM_BROKEN)) {
 			expr->_mark |= TM_BROKEN;
@@ -921,8 +1030,27 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 	rarg.identifiers_count = 0;
 	rarg.braced_identifiers = NULL;
 	rarg.braced_identifiers_count = 0;
-	exc = note_identifiers(&rarg, expr) ? NULL
-		: asn1p_expr_clone_with_resolver(expr, resolve_expr, &rarg);
+	{
+		/* the fields which have the form of a typed one for now */
+		asn1p_expr_t **typed = NULL;
+		size_t n = 0, size = 0;
+		TQ_FOR(m, &expr->members, next) {
+			if(!is_typed_field(arg, expr, rhs_pspecs, m)) continue;
+			if(n == size) {
+				void *q = realloc(typed,
+					(size = size * 2 + 4) * sizeof(*typed));
+				if(!q) break;
+				typed = q;
+			}
+			set_typed_field(m, 1);
+			if(TQ_FIRST(&m->members)) typed[n++] = m;
+		}
+		exc = note_identifiers(&rarg, expr) ? NULL
+			: asn1p_expr_clone_with_resolver(expr, resolve_expr,
+							 &rarg);
+		while(n) set_typed_field(typed[--n], 0);
+		free(typed);
+	}
 	free(rarg.identifiers);
 	rarg.identifiers = NULL;
 	rarg.identifiers_count = 0;
@@ -1458,49 +1586,28 @@ compare_instances(arg_t *arg, const asn1p_constraint_t *a,
     return compare_object_sets(arg, a, b, 1);
 }
 
-static int compound_names;
-
-void
-asn1f_set_compound_names(int on) {
-    compound_names = on;
-}
-
 static int
 compare_specializations(arg_t *arg, const asn1p_expr_t *a,
                         const asn1p_expr_t *b) {
     /* NOT-A-NUMBER written twice is one value, so one instance */
     int prev = asn1p_value_set_nan_same(1);
+    /* also once asn1f_strip_body_marks() has taken the marks out */
+    int marked = asn1p_value_set_compare_marked(1);
     int ret = asn1p_expr_compare(a, b);
     if(ret == 0) {
         const asn1p_expr_t *am = TQ_FIRST(&a->members);
         const asn1p_expr_t *bm = TQ_FIRST(&b->members);
-        static int said[2];
-        int unknown = 0;
-        for(; am && bm; am = TQ_NEXT(am, next), bm = TQ_NEXT(bm, next)) {
-            switch(compare_instances(arg, am->constraints, bm->constraints)) {
-            case IV_DIFFERENT: ret = -1; break;
-            case IV_UNKNOWN: unknown = 1; break;
-            case IV_SAME: break;
-            }
-        }
         /*
-         * Not decided: with compound names each instance has its own type.
-         * Without, two types could be refused for a clash of their C names,
-         * so they stay one, and that is said.
+         * Two types also where it is not decided: a shared type would take
+         * the values of one instance only (X.683 9.7).
          */
-        if(ret == 0 && unknown) {
-            if(compound_names)
+        for(; am && bm; am = TQ_NEXT(am, next), bm = TQ_NEXT(bm, next)) {
+            if(compare_instances(arg, am->constraints, bm->constraints)
+               != IV_SAME)
                 ret = -1;
-            else if(a->_lineno != said[0] || b->_lineno != said[1]) {
-                said[0] = a->_lineno;
-                said[1] = b->_lineno;
-                WARNING("The actual parameters at line %d and line %d may "
-                        "give two different instances, which share one type "
-                        "here: -fcompound-names tells them apart",
-                        b->_lineno, a->_lineno);
-            }
         }
     }
+    asn1p_value_set_compare_marked(marked);
     asn1p_value_set_nan_same(prev);
     return ret;
 }
@@ -2812,6 +2919,43 @@ looks_like_named_values(const char *t, size_t s, size_t e) {
 	return 0;
 }
 
+/*
+ * Whether "M.p{" stands at b[at], p a parameterized value of module M: *brace
+ * is the place of the "{".
+ */
+static int
+external_template(arg_t *arg, const char *b, size_t n, size_t at,
+		  size_t *brace) {
+	char *mname, *name;
+	size_t dot, j, k;
+	asn1p_module_t *mod;
+	asn1p_expr_t *t = NULL;
+
+	for(dot = at; dot < n && (isalnum((unsigned char)b[dot])
+				  || b[dot] == '-'); dot++)
+		;
+	if(dot + 1 >= n || b[dot] != '.' || !islower((unsigned char)b[dot + 1]))
+		return 0;
+	for(j = dot + 1; j < n && (isalnum((unsigned char)b[j]) || b[j] == '-');
+	    j++)
+		;
+	for(k = j; k < n && isspace((unsigned char)b[k]); k++)
+		;
+	if(k >= n || b[k] != '{') return 0;
+	/* names of any length; without memory the "M.p" stays as written */
+	mname = strndup(b + at, dot - at);
+	name = strndup(b + dot + 1, j - dot - 1);
+	if(mname && name) {
+		mod = asn1f_lookup_module(arg, mname, NULL);
+		t = mod ? asn1f_lookup_in_module(mod, name) : NULL;
+	}
+	free(mname);
+	free(name);
+	if(!t || t->meta_type != AMT_VALUE || !t->lhs_params) return 0;
+	*brace = k;
+	return 1;
+}
+
 static int
 expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 	const char *b = (const char *)v->value.string.buf;
@@ -2883,6 +3027,15 @@ expand_text_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			}
 			i = j;
 			continue;
+		}
+		/* "M.p{": the value of module M (X.680 14.5, X.683 9.2) */
+		if(isupper((unsigned char)c)
+		   && (i == 0 || !(isalnum((unsigned char)b[i - 1])
+				   || strchr("-_&@.", b[i - 1])))
+		   && external_template(arg, b, n, i, &k)
+		   && !(skip && skip[i])) {
+			from = i;
+			goto braces;
 		}
 		if(!islower((unsigned char)c)
 		   || (i > 0 && (isalnum((unsigned char)b[i - 1])
@@ -4059,6 +4212,43 @@ instance_failed(arg_t *arg, const asn1p_ref_t *ref) {
 	if(tmpl) tmpl->_mark |= TM_INSTANCE_FAILED;
 }
 
+/*
+ * The identifier which is the whole value of the instance: an enumerator or a
+ * named number of its own type (X.680 19.12, 20.8), not a name of a module.
+ * *out is what is written for it, or NULL when the value is something else.
+ * An enumerator stays as written: it is read with the same type.  -1 on no
+ * memory.
+ */
+static int
+identifier_value(arg_t *arg, asn1p_expr_t *inst, asn1p_value_t **out) {
+	const asn1p_value_t *v = inst->value;
+	const char *name;
+	asn1p_expr_t *type, *m;
+
+	*out = NULL;
+	if(v->type != ATV_REFERENCED || v->pspecs
+	   || v->value.reference->comp_count != 1)
+		return 0;
+	name = v->value.reference->components[0].name;
+	type = WITH_MODULE(inst->module, asn1f_find_terminal_type(arg, inst));
+	if(!type || (type->expr_type != ASN_BASIC_ENUMERATED
+		     && type->expr_type != ASN_BASIC_INTEGER))
+		return 0;
+	TQ_FOR(m, &type->members, next) {
+		if(m->expr_type != A1TC_UNIVERVAL || !m->Identifier
+		   || strcmp(m->Identifier, name))
+			continue;
+		if(type->expr_type == ASN_BASIC_ENUMERATED)
+			*out = asn1p_value_clone(inst->value);
+		else if(m->value && m->value->type == ATV_INTEGER)
+			*out = asn1p_value_fromint(m->value->value.v_integer);
+		else
+			return 0;
+		return *out ? 0 : -1;
+	}
+	return 0;
+}
+
 static int
 expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 	asn1p_expr_t *inst;
@@ -4144,12 +4334,16 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 	}
 	if(!inst->value) return -1;
 	asn1p_expr_t *tmpl = template_of_instance(arg, inst);
+	copy = NULL;
+	if(inst->module && inst->module != g_dest_mod
+	   && identifier_value(arg, inst, &copy))
+		return -1;
 	/*
 	 * A reference in the body names something that is seen from the module
 	 * of the assignment: it is followed there, as the value is put into
 	 * another module.
 	 */
-	{
+	if(!copy) {
 		asn1p_expr_t *at = inst;
 		int hops;
 		for(hops = 0; hops < 30 && at->value
@@ -4165,7 +4359,7 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 		}
 		inst = at;
 	}
-	copy = asn1p_value_clone(inst->value);
+	if(!copy) copy = asn1p_value_clone(inst->value);
 	if(!copy) return -1;
 	{
 		/*
@@ -4206,6 +4400,20 @@ expand_value_instances(arg_t *arg, asn1p_value_t *v, int depth) {
 			free(copy->value.string.buf);
 			copy->value.string.buf = (uint8_t *)loc;
 			copy->value.string.size = (int)nn;
+		}
+		/*
+		 * An object which uses none of its dummies (refused by X.683
+		 * 8.6, but read): its names are those of the module of the
+		 * assignment all the same (9.8), so they are marked too.
+		 */
+		if(cross && copy->type == ATV_UNPARSED && !copy->charlist_actuals
+		   && tmpl && is_object(arg, tmpl)) {
+			copy->charlist_actuals = asn1p_expr_new(tmpl->_lineno,
+							       tmpl->module);
+			if(!copy->charlist_actuals) {
+				asn1p_value_free(copy);
+				return -1;
+			}
 		}
 		/*
 		 * A named object of a template which uses none of its dummies:

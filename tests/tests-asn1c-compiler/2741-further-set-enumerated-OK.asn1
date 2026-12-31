@@ -1,0 +1,36 @@
+
+-- OK: Everything is fine
+
+Module2741
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2741 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- A row of a further object set whose ENUMERATED is written again with the
+-- same items: the values map (X.680 C.4.1, C.4.3), and the constraints which
+-- the row has apply (X.682 10.6 a, 10.21).
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &id &Type }
+
+E ::= ENUMERATED { x, y, z }
+F ::= ENUMERATED { x, y, z } (x | y)
+X ::= ENUMERATED { x, y, z, ... }
+
+S1 CL ::= { {1 E} | {2 E} | {3 E} }
+S3 CL ::= { {1 ENUMERATED { x, y, z } (x | y)} | {2 F (y)}
+	| {3 ENUMERATED { z(2), y(1), x(0) } (ALL EXCEPT y)} }
+X1 CL ::= { {1 X} }
+X3 CL ::= { {1 ENUMERATED { x, y, z, ... } (x)} }
+
+T ::= SEQUENCE {
+	a CL.&id ({S1}) ({S3}),
+	v CL.&Type ({S1}{@a}) ({S3}{@a})
+}
+
+U ::= SEQUENCE {
+	a CL.&id ({X1}) ({X3}),
+	v CL.&Type ({X1}{@a}) ({X3}{@a})
+}
+
+END

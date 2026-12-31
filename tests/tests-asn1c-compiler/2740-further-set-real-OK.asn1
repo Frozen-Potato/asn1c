@@ -1,0 +1,35 @@
+
+-- OK: Everything is fine
+
+Module2740
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2740 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- The values of a REAL held as a float (X.696 12.2) are written in the object
+-- set tables, and are compared as values: plus and minus zero and the other
+-- numbers (X.682 10.6 b, 10.19 to 10.21).
+
+F ::= REAL (WITH COMPONENTS { mantissa (-16777215..16777215), base (2),
+		exponent (-149..104) })
+
+CL ::= CLASS { &id INTEGER UNIQUE, &r F OPTIONAL }
+	WITH SYNTAX { &id [R &r] }
+
+S1 CL ::= { {1 R 1.0} | {2 R 2.0} | {3 R 2.0} | {4 R 4.0} }
+S3 CL ::= { {1 R 1.0} | {2 R 2.0} }
+-- a float only in the further set: the other column is checked too
+N1 CL ::= { {1} | {2} }
+N3 CL ::= { {1 R 1.0} }
+
+First ::= SEQUENCE { a CL.&id ({S1}), v CL.&r ({S1}{@a}) }
+Further ::= SEQUENCE { v CL.&r ({S1}) ({S3}) }
+Other ::= SEQUENCE { a CL.&id ({N1}) ({N3}) }
+
+KC ::= CLASS { &r F UNIQUE, &Type } WITH SYNTAX { &r &Type }
+K1 KC ::= { {1.0 INTEGER}
+	| {{ mantissa 3, base 2, exponent -1 } BOOLEAN} }
+Keyed ::= SEQUENCE { r KC.&r ({K1}), v KC.&Type ({K1}{@r}) }
+
+END

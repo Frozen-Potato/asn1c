@@ -452,6 +452,14 @@ real_integer_same(const asn1p_value_t *r, const asn1p_value_t *i) {
  * (the actual parameters of an instance) sets this.
  */
 static int nan_is_same;
+static int compare_marked;
+
+int
+asn1p_value_set_compare_marked(int on) {
+    int prev = compare_marked;
+    compare_marked = on;
+    return prev;
+}
 
 int
 asn1p_value_set_nan_same(int same) {
@@ -521,6 +529,11 @@ asn1p_value_compare(const asn1p_value_t *a, const asn1p_value_t *b) {
            || (a->charlist_actuals && a->charlist_actuals != b->charlist_actuals
                && asn1p_expr_compare(a->charlist_actuals, b->charlist_actuals)))
             return -1;
+        if(compare_marked && (a->marked_text || b->marked_text))
+            return strcmp(a->marked_text ? a->marked_text
+                              : (const char *)a->value.string.buf,
+                          b->marked_text ? b->marked_text
+                              : (const char *)b->value.string.buf) ? -1 : 0;
         /* Fall through. */
     case ATV_STRING:
         if(a->value.string.size != b->value.string.size
@@ -925,6 +938,13 @@ asn1p_value_clone_with_resolver(asn1p_value_t *v,
 						return NULL;
 					}
 				}
+				if(v->marked_text) {
+					clone->marked_text = strdup(v->marked_text);
+					if(!clone->marked_text) {
+						asn1p_value_free(clone);
+						return NULL;
+					}
+				}
 				clone->charlist_actuals = v->charlist_actuals;
 				if(clone->charlist_actuals)
 					clone->charlist_actuals->ref_cnt++;
@@ -1037,6 +1057,7 @@ asn1p_value_free(asn1p_value_t *v) {
 			break;
 		case ATV_STRING:
 		case ATV_UNPARSED:
+			free(v->marked_text);
 			asn1p_expr_free(v->charlist_actuals);
 			assert(v->value.string.buf);
 			free(v->value.string.buf);

@@ -1,0 +1,17 @@
+
+-- SE: Semantic error
+
+Module2743
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2743 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- The actual parameter of the recursion holds the one before it, so each
+-- instance is a new one: the type expands without end.
+
+P{INTEGER:V} ::= SEQUENCE { x INTEGER (V), n P{{V, ...}} OPTIONAL }
+
+T ::= P{{0..3}}
+
+END

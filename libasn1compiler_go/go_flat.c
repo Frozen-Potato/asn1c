@@ -51,6 +51,7 @@
 #include "go_flat.h"
 
 #include <stdarg.h>
+#include "go_conv_internal.h"
 #include "go_conv.h"
 #include "go_leaf.h"
 #include "go_strmap.h"
@@ -237,6 +238,8 @@ struct flat_type {
                          * alternative it does not know decodes to NOTHING  */
     uint64_t size, align;
     int laid_out, in_progress;
+    char *tag;          /* struct tag where (name) is a tag of the C headers
+                         * (flat_tag_names); NULL: the tag is (name)       */
 };
 
 /* The per-run Flat bag. */
@@ -1282,7 +1285,7 @@ render_node(flat_type *t) {
         /* tagged, so that a pointer to it can use a forward typedef (a list
          * that is part of a cycle of types) */
         s = fa(s, "typedef struct ");
-        s = fa(s, t->name);
+        s = fa(s, t->tag ? t->tag : t->name);
         s = fa(s, " {\n");
         render_struct_body(t, &s, 4);
         s = fa(s, "} ");
@@ -1300,7 +1303,7 @@ render_node(flat_type *t) {
     }
     case FLT_STRUCT:
         s = fa(s, "typedef struct ");
-        s = fa(s, t->name);
+        s = fa(s, t->tag ? t->tag : t->name);
         s = fa(s, " {\n");
         render_struct_body(t, &s, 4);
         s = fa(s, "} ");
@@ -1315,7 +1318,7 @@ render_node(flat_type *t) {
 static char *
 render_fwd(flat_type *t) {
     char *s = strdup("typedef struct ");
-    s = fa(s, t->name);
+    s = fa(s, t->tag ? t->tag : t->name);
     s = fa(s, " ");
     s = fa(s, t->name);
     s = fa(s, ";\n");
@@ -1983,13 +1986,16 @@ asn1_path(const flat_type *t) {
 }
 
 /* The Flat struct of a node is <cid>_flat. Where the C headers define a
- * struct or enum tag of that name (for a type or member "x-flat" beside "x")
- * the files do not build (the converters of a package include their own C
- * headers and every Flat header): say so instead. A leaf or alias node is a
- * plain typedef, no tag.
- * Returns the number of such nodes. */
+ * struct or enum tag of that name (for a type "x-flat" beside "x") the files
+ * would not build (the converters of a package include their own C headers
+ * and every Flat header): give the struct of such a node another tag. Its
+ * typedef name, which the converters and Go use, stays. A leaf or alias node
+ * is a plain typedef, no tag.
+ * Without -fcompound-names the converters may also #define that name as the
+ * C name of a member written in place: then even the typedef name is taken,
+ * and the two cannot be generated. Returns the number of such nodes. */
 static int
-flat_name_clashes(void) {
+flat_tag_names(void) {
     gsmap ix = {0};
     int bad = 0;
     for(int i = 0; i < g_flat.n_types; i++) {
@@ -1998,7 +2004,7 @@ flat_name_clashes(void) {
             gsmap_put_first(&ix, t->cid, i);
     }
     for(int i = 0; i < g_flat.n_types; i++) {
-        const flat_type *t = &g_flat.types[i];
+        flat_type *t = &g_flat.types[i];
         if(t->nested_only || !t->cid || !*t->cid
            || (t->kind != FLT_STRUCT && t->kind != FLT_SEQOF)) continue;
         /* the other node of that C name; a member written in place has
@@ -2017,17 +2023,27 @@ flat_name_clashes(void) {
         }
         /* a tag only from a header of this run: one which an earlier run
          * left in the directory has no node */
-        if(k >= 0 && (go_conv_c_declares_tag(t->name)
-                      || go_conv_c_name_aliased(t->name))) {
+        if(k >= 0 && go_conv_c_name_aliased(t->name)) {
             flat_type other = g_flat.types[k];
             other.cid = fl;
             char *x = asn1_path(t), *y = asn1_path(&other);
             fprintf(stderr, "asn1cgo: %s and %s cannot both be generated: "
                     "the Go backend's C struct for the first is named %s, "
-                    "the C name of the second. Rename one of them.\n",
+                    "the C name of the second. Rename one of them, or use "
+                    "-fcompound-names.\n",
                     x ? x : t->cid, y ? y : fl, fl);
             free(x); free(y);
             bad++;
+        } else if(k >= 0 && go_conv_c_declares_tag(t->name)) {
+            char *tag = go_cfmt("%s_asn1cgo_tag", t->name);
+            /* no type may have it either */
+            while(tag && (go_conv_c_declares_tag(tag)
+                          || go_conv_c_name_aliased(tag))) {
+                char *longer = go_cfmt("%s_", tag);
+                free(tag);
+                tag = longer;
+            }
+            t->tag = tag;
         }
         free(fl);
     }
@@ -2040,7 +2056,7 @@ go_flat_emit(const char *go_outdir, const char *go_module_basename) {
     (void)go_module_basename;
     if(!go_outdir || !*go_outdir) return 0;
     if(g_flat_failed_) return -1;
-    if(flat_name_clashes()) return -1;
+    if(flat_tag_names()) return -1;
 
     const char *prefix = asn1c_prefix();
     if(!prefix) prefix = "";

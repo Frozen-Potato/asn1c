@@ -1160,13 +1160,6 @@ asn1c_lang_C_type_SEQUENCE_def(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc
 				++elm;
 			}
 			OUT(" };\n");
-			if(roms_count > 65536) {
-				FATAL("Too many optional elements in %s "
-					"at line %d!",
-					arg->expr->Identifier,
-					arg->expr->_lineno);
-                return -1;
-            }
 		} else {
 			roms_count = 0;
 			aoms_count = 0;
@@ -9588,8 +9581,8 @@ xd_view_terminal(void *arg, asn1p_expr_t *te) {
 	return xd_terminal(arg, te);
 }
 
-static int
-xd_same_type(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
+int
+asn1c_same_type(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 	asn1f_type_view_t view = { xd_view_terminal, element_identifier, arg };
 	return asn1f_same_type(&view, a, b);
 }
@@ -9712,7 +9705,7 @@ xd_deref(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, asn1p_expr_t *term,
 	} else if(fterm != term && (xd_is_constructed4(term->expr_type)
 			|| term->expr_type == ASN_CONSTR_CHOICE
 			|| term->expr_type == ASN_BASIC_ENUMERATED)) {
-		r = xd_same_type(arg, term, fterm);
+		r = asn1c_same_type(arg, term, fterm);
 		if(r == 0)
 			return xd_fail_fatal(path, "the type of the value `%s` is not "
 				"identical to the %s it is used for (X.680 C.4.1, C.6.1)",
@@ -17019,7 +17012,7 @@ table_types_agree(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 	if(ta && tb && xd_is_group_a(ta->expr_type)
 	   && xd_is_group_a(tb->expr_type))
 		return 1;	/* C.5.2 */
-	return xd_same_type(arg, a, b) != 0;
+	return asn1c_same_type(arg, a, b) != 0;
 }
 
 /*
@@ -17079,7 +17072,7 @@ emit_allowed_types(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
 			a[cell] |= same;
 			if(!same) continue;
 			if(!asn1c_open_type_same(arg->asn, v, u)) {
-				if(xd_same_type(arg, v, u) < 0)
+				if(asn1c_same_type(arg, v, u) < 0)
 					why = "types which cannot be compared";
 				else
 					one = asn1c_row_type_test(arg, expr, v,
@@ -17210,7 +17203,7 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 		REDIR(member_table_again ? OT_IGNORE : OT_CODE);
 		OUT("static const asn_table_check_t asn_TC_%s_%d[] = {\n",
 			name, name_index);
-		OUT("\t{ 0, 0, 0, 0, 0 }\n");
+		OUT("\t{ 0, 0, 0, 0, 0, 0 }\n");
 		OUT("};\n");
 		REDIR(save_target);
 		*listed = 1;
@@ -17346,9 +17339,11 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 			if(entry[i].checked)
 				OUT(", asn_TC_%s_%d_%zu_is", name,
 					name_index, entry[i].number);
+			else
+				OUT(", 0");
 			OUT(" },\n");
 		}
-		OUT("\t{ 0, 0, 0, 0, 0 }\n");
+		OUT("\t{ 0, 0, 0, 0, 0, 0 }\n");
 		OUT("};\n");
 		OUT("\n");
 		*listed = 1;
@@ -18340,7 +18335,7 @@ emit_type_DEF(arg_t *arg, asn1p_expr_t *expr, enum tvm_compat tv_mode, int tags_
 		REDIR(OT_CODE);
 		OUT("static const asn_table_check_t asn_TC_type_%s_%d[] = {\n",
 			expr_id, expr->_type_unique_index);
-		OUT("\t{ 0, 0, 0, 0, 0 }\n");
+		OUT("\t{ 0, 0, 0, 0, 0, 0 }\n");
 		OUT("};\n");
 		REDIR(saved_target);
 	}

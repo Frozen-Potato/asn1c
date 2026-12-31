@@ -87,6 +87,12 @@ typedef struct asn1p_value_s {
 	 * of a time type (X.680 12.18), which has none.
 	 */
 	int string_folded;
+	/*
+	 * ATV_UNPARSED: the text as it was with the marks of the names which
+	 * are those of another module (X.683 9.8), once these are taken out of
+	 * the text above.
+	 */
+	char *marked_text;
 
 	/*
 	 * ATV_REAL read from the source: the number as it was written (the
@@ -205,6 +211,12 @@ asn1p_value_t *asn1p_value_clone_with_resolver(asn1p_value_t *,
 		asn1p_value_t *(*resolver)(asn1p_value_t *, void *rarg),
 		void *rarg);
 int asn1p_value_compare(const asn1p_value_t *, const asn1p_value_t *);
+/*
+ * Whether two opaque texts are compared as they were marked: with 0 (the
+ * default) the marked_text of a value is not looked at.
+ */
+int asn1p_value_set_compare_marked(int on);
+
 /* NOT-A-NUMBER equals itself in the comparisons while set; the previous setting. */
 int asn1p_value_set_nan_same(int same);
 void asn1p_value_set_source(asn1p_value_t *, struct asn1p_module_s *, int line);

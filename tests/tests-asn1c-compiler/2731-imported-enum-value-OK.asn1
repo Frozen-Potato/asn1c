@@ -1,0 +1,60 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2731
+
+-- A parameterized value of an ENUMERATED type of another module as a DEFAULT
+-- value and in a constraint: the identifier is that of its type (X.680 20.8),
+-- whatever the same word means in a module (X.683 9.2, 9.8).
+ModuleImportedEnumValue
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2731 1 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS E, N, B, pv, pn, pb, pt FROM ModuleImportedEnumValueLib;
+
+F ::= ENUMERATED { zz, a(9), b(7) }
+K ::= INTEGER { two(77) }
+two INTEGER ::= 44
+b INTEGER ::= 33
+v E ::= pv{E}
+
+T ::= SEQUENCE {
+	f E (pv{E}),
+	g F (pv{F}),
+	h N (pn{N}),
+	i K (pn{K}),
+	j F DEFAULT pv{F},
+	k E DEFAULT pv{E},
+	l E (a | pv{E}),
+	m E (v),
+	n N DEFAULT pn{N},
+	o BOOLEAN (pt{BOOLEAN}),
+	p B DEFAULT pb{B}
+}
+
+END
+
+ModuleImportedEnumValueLib
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2731 2 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- the same identifiers with other numbers, ahead of those of E and N
+D ::= ENUMERATED { x, y, b, z }
+M ::= INTEGER { two(22) }
+two INTEGER ::= 55
+b INTEGER ::= 66
+E ::= ENUMERATED { a, b, c }
+N ::= INTEGER { one(1), two(2) }
+B ::= BIT STRING { p(0), q(3) }
+pv{G} G ::= b
+pn{G} G ::= two
+pb{G} G ::= { q }
+pt{G} G ::= TRUE
+
+END

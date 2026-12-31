@@ -22,6 +22,10 @@ asn1p_expr_t *asn1f_lookup_child(asn1p_expr_t *tc, const char *name);
  */
 asn1p_module_t *asn1f_lookup_in_imports(arg_t *arg, asn1p_module_t *mod, const char *name);
 
+/* Names taken from a module without being imported (X.680 14.4) */
+void asn1f_forget_unimported(void);
+int asn1f_report_unimported(arg_t *arg);
+
 /* The member of the module of that name, or NULL. */
 asn1p_expr_t *asn1f_lookup_in_module(asn1p_module_t *mod, const char *name);
 

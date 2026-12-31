@@ -2115,6 +2115,60 @@ asn1f_check_enumerator_numbers(arg_t *arg, const asn1p_constraint_t *ct) {
 	return bad ? -1 : 0;
 }
 
+/*
+ * Can (name) be seen from (mod): assigned there, listed in its IMPORTS, or
+ * assigned in a module which IMPORTS names, where a name may be taken from
+ * without being listed?
+ */
+static int
+name_seen_from(arg_t *arg, asn1p_module_t *mod, const char *name) {
+	asn1p_module_t *saved = arg->mod;
+	asn1p_xports_t *xp;
+	asn1p_expr_t *tc;
+	int seen;
+
+	if(!mod) return 0;
+	seen = asn1f_lookup_in_module(mod, name) != NULL;
+	TQ_FOR(xp, &(mod->imports), xp_next) {
+		asn1p_module_t *from;
+		TQ_FOR(tc, &(xp->xp_members), next) {
+			if(!strcmp(tc->Identifier, name)) seen = 1;
+		}
+		if(seen) break;
+		arg->mod = mod;
+		from = asn1f_lookup_module(arg, xp->fromModuleName,
+			xp->identifier.oid);
+		arg->mod = saved;
+		if(from && asn1f_lookup_in_module(from, name)) seen = 1;
+	}
+	return seen;
+}
+
+/*
+ * A name of a list of characters which is no parameter and cannot be seen
+ * where it is written (X.680 14.4): in a permitted alphabet, which would be
+ * dropped as a whole, it is not left unknown. A name of the body of a
+ * parameterized definition is seen from the module of the definition, one of
+ * an actual parameter from the module of the instance.
+ */
+static int
+charlist_name_unseen(arg_t *arg, const asn1p_constraint_t *ct,
+		const char *name) {
+	const asn1p_expr_t *expr;
+	int i;
+
+	if(strchr(name, '.')) return 0;
+	for(expr = arg->expr; expr; expr = expr->parent_expr) {
+		if(!expr->lhs_params) continue;
+		for(i = 0; i < expr->lhs_params->params_count; i++) {
+			const char *dummy = expr->lhs_params->params[i].argument;
+			if(dummy && !strcmp(dummy, name)) return 0;
+		}
+	}
+	return !name_seen_from(arg, ct->module, name)
+		&& !name_seen_from(arg, arg->mod, name);
+}
+
 int
 asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e etype, enum asn1p_constraint_type_e effective_type) {
 	enum asn1p_constraint_type_e real_constraint_type;
@@ -2280,7 +2334,10 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 		} else if(result == 0
 			  || (result == -3
 			      && (arg->expr->meta_type != AMT_VALUESET
-				  || arg->expr->lhs_params))) {
+				  || arg->expr->lhs_params)
+			      && !(effective_type == ACT_CT_FROM
+				   && charlist_name_unseen(arg, ct,
+				       (const char *)string.value.string.buf)))) {
 			/*
 			 * An undefined name in the constraint of a type is left
 			 * unknown: the template of a parameterized type may name

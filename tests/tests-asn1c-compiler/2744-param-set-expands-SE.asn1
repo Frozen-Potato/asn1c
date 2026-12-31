@@ -1,0 +1,19 @@
+
+-- SE: Semantic error
+
+Module2744
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2744 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+-- As 2743, with an object set which the recursion adds to (X.683).
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+S1 CL ::= { {1 NULL}, ... }
+
+P{CL:S} ::= SEQUENCE { i CL.&id({S}), n P{{S | S1}} OPTIONAL }
+
+T ::= P{{S1}}
+
+END

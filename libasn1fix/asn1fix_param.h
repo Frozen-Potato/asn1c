@@ -33,7 +33,4 @@ int asn1f_text_has_object_instance(arg_t *, const char *text);
 int asn1f_check_dummy_tags(arg_t *, const asn1p_expr_t *,
                            const asn1p_paramlist_t *);
 
-/* -fcompound-names: two instances of a type do not clash in their C names */
-void asn1f_set_compound_names(int on);
-
 #endif	/* ASN1FIX_PARAMETERIZATION_H */

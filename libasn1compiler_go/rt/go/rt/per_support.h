@@ -146,6 +146,18 @@ ssize_t uper_put_length(asn_per_outp_t *po, size_t whole_length,
 
 ssize_t aper_put_length(asn_per_outp_t *po, int range, size_t length);
 
+/*
+ * X.691 #19.3: the preamble of a SEQUENCE or SET, one bit for each of its
+ * (n) optional root members. From 64K bits on, it is preceded by a length
+ * determinant and written in fragments (#11.9.3.8).
+ * per_get_preamble() fills (dst), which holds (n) bits, and returns 0, -1 when
+ * the input ends, or ASN__PER_BAD_NUMBER for lengths which do not add up to n.
+ * per_put_preamble_bit() writes bit (i); it returns 0 or -1.
+ */
+int per_get_preamble(asn_per_data_t *pd, int aper, uint8_t *dst, size_t n);
+int per_put_preamble_bit(asn_bit_outp_t *po, int aper, int bit, size_t i,
+                         size_t n);
+
 /* Align the current bit position to octet bundary */
 int aper_put_align(asn_per_outp_t *po);
 int32_t aper_get_align(asn_per_data_t *pd);

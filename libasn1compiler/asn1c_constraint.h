@@ -17,6 +17,8 @@ int asn1c_constraint_has_single_value(const asn1p_constraint_t *ct);
 /* The type constraint of an open type (X.680 51.6), asn1c_inner.c */
 int asn1c_has_contained(arg_t *arg, asn1p_expr_t *expr);
 char *asn1c_contained_test(arg_t *arg, asn1p_expr_t *expr);
+/* asn1f_same_type() with the view of the compiler (asn1c_C.c) */
+int asn1c_same_type(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b);
 /* The type constraint of an open type beside a component relation */
 char *asn1c_row_type_test(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *alt,
 		asn1p_expr_t *type, const char **unchecked);

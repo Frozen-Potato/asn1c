@@ -1136,6 +1136,52 @@ oc_chain_extensible(struct oc *oc, asn1p_expr_t *e, const asn1p_expr_t *term) {
 	return 0;
 }
 
+/* The place of the item `name` of an ENUMERATED: 0 before "...", 1 after it,
+ * -1 when there is no such item */
+static int
+oc_enum_item(const asn1p_expr_t *e, const char *name) {
+	const asn1p_expr_t *m;
+	int after = 0;
+
+	TQ_FOR(m, &(e->members), next) {
+		if(m->expr_type == A1TC_EXTENSIBLE) after = 1;
+		else if(m->Identifier && !strcmp(m->Identifier, name))
+			return after;
+	}
+	return -1;
+}
+
+static int
+oc_enum_extensible(const asn1p_expr_t *e) {
+	const asn1p_expr_t *m;
+
+	TQ_FOR(m, &(e->members), next)
+		if(m->expr_type == A1TC_EXTENSIBLE) return 1;
+	return 0;
+}
+
+/*
+ * Are two ENUMERATED definitions identical type definitions (X.680 C.4.1): the
+ * same items with the same numbers, extensible alike, the same root?
+ */
+static int
+oc_same_enumeration(struct oc *oc, asn1p_expr_t *a, asn1p_expr_t *b) {
+	const asn1p_expr_t *m;
+
+	if(a->expr_type != ASN_BASIC_ENUMERATED
+	   || b->expr_type != ASN_BASIC_ENUMERATED
+	   || asn1c_same_type(oc->arg, a, b) != 1
+	   || oc_enum_extensible(a) != oc_enum_extensible(b))
+		return 0;
+	TQ_FOR(m, &(a->members), next) {
+		if(m->expr_type == A1TC_EXTENSIBLE || !m->Identifier) continue;
+		if(oc_enum_item(a, m->Identifier)
+		   != oc_enum_item(b, m->Identifier))
+			return 0;
+	}
+	return 1;
+}
+
 /*
  * The constraints which a constructed or ENUMERATED type of a row adds to the
  * definition `term` which it shares with the value "v" (X.682 10.20): the
@@ -1270,6 +1316,10 @@ oc_alt_type(struct oc *oc, asn1p_expr_t *type, asn1p_expr_t *term,
 		/* one definition: its values, and what constraints add */
 		if(term == aterm && !value)
 			return oc_definition_test(oc, type, term);
+		/* written again: the values map (C.4.1, C.4.3), and those of
+		 * the row are what its own constraints allow (X.682 10.6 a) */
+		if(!value && oc_same_enumeration(oc, term, aterm))
+			return oc_definition_test(oc, type, NULL);
 		oc->unchecked = "another constructed or ENUMERATED type, or "
 			"one with a constraint";
 		return NULL;

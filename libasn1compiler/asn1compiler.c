@@ -1193,10 +1193,11 @@ asn1_compile(asn1p_t *asn, const char *datadir, const char *destdir, enum asn1c_
 		}
 	}
 
-	if(c_name_clash(arg)) {
+	int clash = c_name_clash(arg);
+	if(clash) {
 		if(arg->flags & A1C_COMPOUND_NAMES) {
 			FATAL("Name clashes encountered even with -fcompound-names flag");
-		} else {
+		} else if(clash == 2) {	/* the flag helps with each */
 			FATAL("Use \"-fcompound-names\" flag to asn1c to resolve name clashes");
 		}
 		if(!(arg->flags & A1C_PRINT_COMPILED))

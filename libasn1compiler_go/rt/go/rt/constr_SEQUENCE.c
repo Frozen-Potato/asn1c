@@ -2706,9 +2706,10 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 		w->opres = (uint8_t *)MALLOC(((specs->roms_count + 7) >> 3) + 1);
 		if(!w->opres) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 		/* Get the presence map */
-		if(per_get_many_bits(pd, w->opres, 0, specs->roms_count)) {
-			ASN__PER_STARVED(opt_codec_ctx, td, pd);
-		}
+		int rc = per_get_preamble(pd, 0, w->opres, specs->roms_count);
+		if(rc == ASN__PER_BAD_NUMBER)
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+		if(rc) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		opmd.buffer = w->opres;
 		opmd.nbits = specs->roms_count;
 		ASN_DEBUG("Read in presence bitmap for %s of %d bits (%x..)",
@@ -3137,7 +3138,7 @@ SEQUENCE_encode_uper(const asn_TYPE_descriptor_t *td,
 			elm->flags & ATF_POINTER ? "ptr" : "inline",
 			elm->default_value_cmp ? "def" : "wtv",
 			td->name, elm->name, present ? "present" : "absent");
-		if(per_put_few_bits(po, present, 1))
+		if(per_put_preamble_bit(po, 0, present, i, specs->roms_count))
 			ASN__ENCODE_FAILED;
 	}
 
@@ -3243,9 +3244,10 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		w->opres = (uint8_t *)MALLOC(((specs->roms_count + 7) >> 3) + 1);
 		if(!w->opres) ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 		/* Get the presence map */
-		if(per_get_many_bits(pd, w->opres, 0, specs->roms_count)) {
-			ASN__PER_STARVED(opt_codec_ctx, td, pd);
-		}
+		int rc = per_get_preamble(pd, 1, w->opres, specs->roms_count);
+		if(rc == ASN__PER_BAD_NUMBER)
+			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
+		if(rc) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		opmd.buffer = w->opres;
 		opmd.nbits = specs->roms_count;
 		ASN_DEBUG("Read in presence bitmap for %s of %d bits (%x..)",
@@ -3700,7 +3702,7 @@ SEQUENCE_encode_aper(const asn_TYPE_descriptor_t *td,
 		          elm->flags & ATF_POINTER ? "ptr" : "inline",
 		          elm->default_value_cmp ? "def" : "wtv",
 		          td->name, elm->name, present ? "present" : "absent");
-		if(per_put_few_bits(po, present, 1))
+		if(per_put_preamble_bit(po, 1, present, i, specs->roms_count))
 			ASN__ENCODE_FAILED;
 	}
 

@@ -1258,6 +1258,68 @@
       asn_check_constraints() refuses where EXCEPT takes values out of an
       ENUMERATED, BOOLEAN, INTEGER or string type, as E (ALL EXCEPT y)
       (KNOWN-ISSUES rows 1002 and 1014). Test: check-2702.
+    * Fixed: asn1fix: a parameterized object of another module written in the
+      braces of an actual parameter keeps the names of its module; a valid
+      module was refused (KNOWN-ISSUES row 1015). Test: check-2730.
+    * Fixed: asn1fix: a parameterized value of an ENUMERATED type of another
+      module was refused as a DEFAULT value or in a constraint
+      (KNOWN-ISSUES row 1016). Test: check-2731.
+    * Fixed: asn1fix: "Module.object{...}" was refused in the braces of an
+      actual parameter (KNOWN-ISSUES row 1017). Test: check-2732.
+    * Fixed: asn1p: optional groups of the syntax could not be left out in the
+      objects of an instance of a parameterized class (KNOWN-ISSUES row 1018).
+      Test: check-2733.
+    * Fixed: asn1fix: a field "&d X" of a parameterized class was not read as
+      a field of the type given for X, so "CP.&d" was refused. The settings of
+      the field in the objects are checked now, so an object with a wrong one
+      is refused (KNOWN-ISSUES row 1019). Test: check-2734.
+    * Fixed: asn1fix: "INTEGER (CLASS.&field({Set}))", a column of an object
+      set in a contained subtype, was not checked; values outside of it are
+      refused now. In an intersection or before EXCEPT such a constraint is
+      not PER- or OER-visible (X.691 10.3.6, X.696 8.2.2 f), so these
+      ENCODINGS CHANGE (KNOWN-ISSUES row 1020). Test: check-2735.
+    * Fixed: asn1c: a REAL which is held as a float (X.696 12.2) in an object
+      set table stopped the compiler, or switched off the whole check of a
+      further object set, its other columns included. The values are in the
+      tables now, also as the key of an open type (C and Go; KNOWN-ISSUES row
+      874; X.682 10.6 b, 10.19 to 10.21). Test: check-2740.
+    * Changed: asn1c: a row of a further object set whose ENUMERATED is written
+      again with the same items has its constraints checked, so more values
+      are refused (KNOWN-ISSUES row 874; X.680 C.4, X.682 10.21).
+      Test: check-2741.
+    * Changed: asn1fix: two instances of a parameterized type whose difference
+      is not decided are two types also without -fcompound-names; they shared
+      one, with the constraints or object set of one instance only. A module
+      whose inner names then clash is refused and needs -fcompound-names
+      (KNOWN-ISSUES row 828; X.683 9.7). Test: check-2742.
+    * Changed: asn1c: the advice to use -fcompound-names after a name clash is
+      given only where the flag helps.
+    * Fixed: asn1fix: a parameterized type whose recursion adds to its dummy
+      reference in the actual parameter crashed asn1c or ran without end; it
+      is refused now (exit 65, "expands without end"; KNOWN-ISSUES row 1021).
+      Tests: 2743, 2744.
+    * Fixed: asn1c: the generated asn_table_check_t tables had one initializer
+      too few, so that compilers warned (KNOWN-ISSUES row 1022).
+    * Fixed: C: PER encoded a SEQUENCE or SET with 65536 optional root
+      components wrongly (the length determinant and the fragmentation of the
+      preamble were missing, X.691 19.3, 11.9.3.8), and asn1c refused more
+      than 65536 (KNOWN-ISSUES row 563). ENCODINGS CHANGE for 65536 optional
+      root components. Test: check-2750.
+    * Fixed: Go: a module with types (or, with -fcompound-names, members) "X"
+      and "X-flat" whose C types have struct or enum names was refused; the
+      struct of X gets another tag there, no Go name changes (KNOWN-ISSUES row
+      797). Test: e2e 797-flat-names, feature-matrix 797-flat-*.
+    * Changed: asn1fix: a name which a module uses, neither assigns nor
+      imports, and which a module named in its IMPORTS for another symbol
+      assigns, is warned of; where two such modules assign it, the module is
+      refused, as the order of the IMPORTS clauses decided the meaning
+      (X.680 14.4; KNOWN-ISSUES row 1003). Test: check-2751.
+    * Changed: asn1fix: a name in a permitted alphabet (FROM) which no module
+      assigns is refused; the whole alphabet was dropped without a message.
+      CONSTRAINED BY of a parameterized type with a name assigned nowhere, and
+      a name which an object made from a parameterized object takes from the
+      using module, are warned of (X.680 14.4; KNOWN-ISSUES row 1005).
+      Test: check-2752.
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

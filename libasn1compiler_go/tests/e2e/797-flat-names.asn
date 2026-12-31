@@ -1,6 +1,8 @@
 -- Row 797: beside a type X a type X-flat (run_flat_names in run-e2e.sh). The
 -- Go backend names the struct of X "X_flat" too: a reference to X-flat must
--- not be taken for X. The last pair is in two modules.
+-- not be taken for X. The FnFar pair is in two modules. Where the C type of
+-- X-flat has a struct or enum name, that of the struct of X gets another one;
+-- the types Fs*-flat-asn1cgo-tag take the first choice of it.
 FlatNames DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 
 FnEnu ::= ENUMERATED { r, s }
@@ -17,6 +19,28 @@ FnFar ::= ENUMERATED { t, u }
 FnOne ::= SEQUENCE { a FnEnu, b FnEnu-flat }
 FnTwo ::= SEQUENCE { a FnBig, b FnBig-flat }
 FnThree ::= SEQUENCE { a FnWide, b FnWide-flat }
+
+FsSeq ::= SEQUENCE { x INTEGER }
+FsSeq-flat ::= ENUMERATED { r2, s2 }
+FsSeq-flat-asn1cgo-tag ::= SEQUENCE { z BOOLEAN }
+FsCho ::= CHOICE { i INTEGER, b BOOLEAN }
+FsCho-flat ::= SEQUENCE { y BOOLEAN }
+FsList ::= SEQUENCE OF INTEGER
+FsList-flat ::= SEQUENCE { y INTEGER }
+FsSet ::= SET { x INTEGER }
+FsSet-flat ::= CHOICE { p INTEGER, q BOOLEAN }
+-- a type which refers to itself, and a chain of three names
+FsRec ::= SEQUENCE { v INTEGER, next FsRec OPTIONAL }
+FsRec-flat ::= SEQUENCE { w BOOLEAN }
+FsRec-flat-flat ::= INTEGER { one(1) }
+
+FsAll ::= SEQUENCE {
+	a FsSeq, b FsSeq-flat, c FsSeq-flat-asn1cgo-tag, d FsCho, e FsCho-flat,
+	f FsList, g FsList-flat, h FsSet, i FsSet-flat, j FsRec, k FsRec-flat,
+	l FsRec-flat-flat,
+	-- the same between members written in place
+	m SEQUENCE { x INTEGER }, m-flat SEQUENCE { y BOOLEAN }
+}
 
 END
 

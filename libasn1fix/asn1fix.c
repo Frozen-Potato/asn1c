@@ -291,6 +291,7 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 	arg.asn = asn;
 	arg.eh = error_logger;
 	asn1f_forget_mismatches();
+	asn1f_forget_unimported();
 
 	if(flags & A1F_DEBUG) {
 		arg.debug = arg.eh;
@@ -307,10 +308,6 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 				"Extended SizeConstraint support enabled");
 		}
 	}
-	/* kept apart from arg.flags: the compiler asks the fixer with others */
-	asn1f_set_compound_names((flags & A1F_COMPOUND_NAMES) != 0);
-	flags &= ~A1F_COMPOUND_NAMES;
-
 	a1f_replace_me_with_proper_interface_arg = arg;
 
 	/*
@@ -485,6 +482,7 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
             arg.ns = NULL;
         }
     }
+    if(asn1f_report_unimported(&arg) == -1) fatals++;
     asn1f_strip_body_marks(asn);
     asn1f_clear_spec_marks(asn);
     asn1f_mark_instance_name_clashes(asn);
