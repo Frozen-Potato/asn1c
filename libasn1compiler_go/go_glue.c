@@ -473,7 +473,7 @@ go_glue_emit(const char *go_outdir, const char *go_module_basename,
                 path = go_gam(path, go_gfmt(".%s", df->gopath[q]));
             go_sb_am(&sb, go_gfmt(
                 "// %s returns the ASN.1 DEFAULT of %s (a new value on each call).\n"
-                "// The Go zero value is not the DEFAULT: set the field explicitly.\n"
+                "%s"
                 "func %s() %s {\n"
                 "\tvar cerr C.asn1cgo_err\n"
                 "\tvar arena *C.asn1cgo_arena\n"
@@ -488,7 +488,13 @@ go_glue_emit(const char *go_outdir, const char *go_module_basename,
                 "\t}\n"
                 "\treturn v%s\n"
                 "}\n\n",
-                df->goname, df->label, df->goname, ft, flatn,
+                df->goname, df->label,
+                df->open_type
+                    ? "// A nil field stands for it. Set it only where the identifier selects\n"
+                      "// its type: there decoders fill it in, and DER, canonical PER and\n"
+                      "// canonical OER encode it and nil alike.\n"
+                    : "// The Go zero value is not the DEFAULT: set the field explicitly.\n",
+                df->goname, ft, flatn,
                 df->cname, df->label, ft, cam, df->label,
                 ft, path));
             free(cam); free(flatn); free(path);

@@ -1,0 +1,67 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2807: a dummy information object set passed on with an
+-- extension marker or EXCEPT in braces, "TT{{S, ...}}" (X.681 12.3 to 12.9,
+-- X.683 9.7). The U types are the H types, which are written without it.
+
+ModuleDummySetExtension
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2807 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+NU ::= CLASS { &id INTEGER, &T } WITH SYNTAX { ID &id TY &T }
+
+o CL ::= { ID 2 TY BOOLEAN }
+S0 CL ::= { {ID 1 TY INTEGER} | o }
+S1 CL ::= { {ID 3 TY NULL} }
+N0 NU ::= { {ID 1 TY INTEGER} | {ID 2 TY BOOLEAN} }
+
+TT{CL:S} ::= SEQUENCE { id CL.&id({S}), v CL.&T({S}{@id}) }
+NT{NU:S} ::= SEQUENCE { id NU.&id({S}), v NU.&T({S}{@id}) }
+
+W1{CL:S} ::= SEQUENCE { t TT{{S, ...}} }
+U1 ::= W1{{S0}}
+H1s CL ::= { S0, ... }
+H1 ::= SEQUENCE { t TT{{H1s}} }
+
+W2{CL:S, CL:R} ::= SEQUENCE { t TT{{S | R, ...}} }
+U2 ::= W2{{S0}, {S1}}
+H2s CL ::= { S0 | S1, ... }
+H2 ::= SEQUENCE { t TT{{H2s}} }
+
+W3{CL:S} ::= SEQUENCE { t TT{{..., S}} }
+U3 ::= W3{{S0}}
+H3s CL ::= { ..., S0 }
+H3 ::= SEQUENCE { t TT{{H3s}} }
+
+W4{CL:S, CL:R} ::= SEQUENCE { t TT{{S, ..., R}} }
+U4 ::= W4{{S0}, {S1}}
+H4s CL ::= { S0, ..., S1 }
+H4 ::= SEQUENCE { t TT{{H4s}} }
+
+W5{CL:S} ::= SEQUENCE { t TT{{S, ..., {ID 9 TY NULL}}} }
+U5 ::= W5{{S0}}
+H5s CL ::= { S0, ..., {ID 9 TY NULL} }
+H5 ::= SEQUENCE { t TT{{H5s}} }
+
+-- closed
+W6{CL:S} ::= SEQUENCE { t TT{{S EXCEPT o}} }
+U6 ::= W6{{S0}}
+H6s CL ::= { S0 EXCEPT o }
+H6 ::= SEQUENCE { t TT{{H6s}} }
+
+-- passed on twice, the actual extensible already
+X7{CL:R} ::= W1{{R, ...}}
+U7 ::= X7{{ {ID 1 TY INTEGER} | o, ... }}
+H7 ::= SEQUENCE { t TT{{H1s}} }
+
+-- no UNIQUE field
+W8{NU:S} ::= SEQUENCE { t NT{{S, ...}} }
+U8 ::= W8{{N0}}
+H8s NU ::= { N0, ... }
+H8 ::= SEQUENCE { t NT{{H8s}} }
+
+END

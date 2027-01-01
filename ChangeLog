@@ -1405,6 +1405,49 @@
       build both ends again. BER, DER, PER, OER, JER and the C and Go names
       are as before. A type which is referred to by a name (`A ::= P{..}`,
       `SEQUENCE OF A`) keeps `<A>`. Test: check-2785.
+    * Fixed: asn1fix: a dummy value or type of a parameterized type inside an
+      object written in braces in its body was not replaced by its actual
+      parameter (X.683 8.4, 9.7). A value or type of the module with the same
+      name was then used without a word; else the module was refused. Such a
+      module can generate other code now, which is right (KNOWN-ISSUES row
+      1046). Test: check-2809.
+    * Fixed: asn1fix: a dummy reference as actual parameter of a parameterized
+      object written in braces in the body of a parameterized type, "po{n}",
+      was refused (KNOWN-ISSUES row 1033). Test: check-2806.
+    * Fixed: asn1fix: a dummy object set passed on as "{S, ...}" or
+      "{S EXCEPT o}" in braces was refused (KNOWN-ISSUES row 1036).
+      Test: check-2807.
+    * Changed: asn1fix: the value of an exception specification is checked
+      (X.680 53.4): "! b" with a BOOLEAN value b, "! BOOLEAN : 3" and
+      "! INTEGER : TRUE" are refused now (KNOWN-ISSUES row 1045).
+      Tests: check-2808.sh, 2808-exception-values-OK.
+    * Fixed: C: the generated file did not compile ("redefinition of
+      asn_OER_memb_a_constr_0") where two instances of a parameterized type
+      had object sets holding inline types with constrained components of one
+      name (KNOWN-ISSUES row 1047). Test: check-2810.
+    * Fixed: asn1p: an open type value, "INTEGER : 5", as an actual parameter
+      was a syntax error (X.681 14.6, X.683 9.5; KNOWN-ISSUES row 1048).
+      Test: check-2811.
+    * Added: C: DEFAULT "Type : Value" of an open type (X.681 14.6, 14.8;
+      X.680 25.12). The member is a pointer as for OPTIONAL. With a component
+      relation, decoders fill the value in where the identifier selects its
+      type, DER, CER and canonical PER and OER leave it out (X.690 11.5) and
+      canonical XER writes it (X.693 9.6.3). Without one, nothing is filled
+      in, and only DER leaves out a value whose tag names its type. A closed
+      object set which gives no type with such a value is refused (X.682
+      10.6 a; KNOWN-ISSUES row 957).
+      Tests: 2557, 2603 (accepted now), check-2790 to check-2793.
+    * Changed: asn1fix: a DEFAULT of an open type which is not written as
+      Type : Value (DEFAULT 5) was accepted and dropped. It is refused
+      (X.681 14.8). Test: check-2794.
+    * Added: Go: DEFAULT "Type : Value" of an open type (X.681 14.6, 14.8).
+      The field is a pointer as for OPTIONAL. With a component relation,
+      decoders set it where the identifier selects its type, and canonical
+      PER gives the same bytes for nil and the value (X.680 25.12, X.691
+      19.5). <Owner><Field>Default() returns the value where one alternative
+      only permits it (KNOWN-ISSUES row 957). Test: e2e 2800-open-default.
+    * Fixed: Go: a constructed DEFAULT beside an open type in an inline
+      SEQUENCE stopped the run with "no Flat slot" (KNOWN-ISSUES row 1052).
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

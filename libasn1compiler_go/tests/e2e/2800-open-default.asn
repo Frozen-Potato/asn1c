@@ -1,0 +1,39 @@
+ModuleOpenDefault DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- A DEFAULT of an open type (X.681 14.6, 14.8), beside the module of
+-- tests-asn1c-compiler/2790: one row of the set has INTEGER, so there is a
+-- Default func; a value of another module and of a dummy; the identifier after
+-- the open type and outside its SEQUENCE; SET; additions; X beside X-flat;
+-- and an open type which no component relation selects a type for.
+
+IMPORTS seven FROM ModuleOpenDefaultValues;
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+Sq ::= SEQUENCE { x INTEGER, y BOOLEAN DEFAULT TRUE }
+S CL ::= { {ID 1 TY INTEGER} | {ID 2 TY BOOLEAN} | {ID 3 TY Sq}, ... }
+
+Ta ::= SEQUENCE { id CL.&id({S}), a CL.&T({S}{@id}) DEFAULT INTEGER : 5, z BOOLEAN }
+Tb ::= SEQUENCE { a CL.&T({S}{@id}) DEFAULT INTEGER : seven, id CL.&id({S}), z BOOLEAN }
+Tc ::= SET { id CL.&id({S}), a CL.&T({S}{@id}) DEFAULT INTEGER : 5, z BOOLEAN }
+Td ::= SEQUENCE { id CL.&id({S}), in SEQUENCE { a CL.&T({S}{@id}) DEFAULT INTEGER : 5, k NULL }, z BOOLEAN }
+Te ::= SEQUENCE { in SEQUENCE { a CL.&T({S}{@id}) DEFAULT INTEGER : 5, k NULL }, id CL.&id({S}), z BOOLEAN }
+Tf ::= SEQUENCE { id CL.&id({S}), z BOOLEAN, ..., [[ a CL.&T({S}{@id}) DEFAULT INTEGER : 5, k NULL ]] }
+Tg ::= SEQUENCE { id CL.&id({S}), a CL.&T({S}{@id}) DEFAULT Sq : {x 3}, z BOOLEAN }
+Th ::= SEQUENCE { id CL.&id({S}), z BOOLEAN, ..., a CL.&T({S}{@id}) DEFAULT INTEGER : 5 }
+Tp{CL : Set, INTEGER : v} ::= SEQUENCE { id CL.&id({Set}), a CL.&T({Set}{@id}) DEFAULT INTEGER : v, z BOOLEAN }
+Pa ::= Tp{{S}, 9}
+
+Fx ::= SEQUENCE { id CL.&id({S}), a CL.&T({S}{@id}) DEFAULT INTEGER : 5 }
+Fx-flat ::= SEQUENCE { id CL.&id({S}), a CL.&T({S}{@id}) DEFAULT INTEGER : 6 }
+
+-- a DEFAULT of another kind beside the open type in an inline SEQUENCE
+Ti ::= SEQUENCE { id CL.&id({S}), in SEQUENCE { a CL.&T({S}{@id}), d Sq DEFAULT { x 4 } } }
+
+ANYCL ::= CLASS { &T }
+Raw ::= SEQUENCE { i ANYCL.&T DEFAULT INTEGER : 5, z BOOLEAN }
+
+END
+
+ModuleOpenDefaultValues DEFINITIONS ::= BEGIN
+seven INTEGER ::= 7
+END

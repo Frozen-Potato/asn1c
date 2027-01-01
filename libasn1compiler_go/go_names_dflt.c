@@ -469,7 +469,12 @@ dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
             dflt_push(&f->desc, &f->ndesc, go_dflt_step(prev, a));
         }
         if(is_s && (go_is_list_kind(prev->expr_type)
-                    || prev->expr_type == ASN_CONSTR_CHOICE)) {
+                    || prev->expr_type == ASN_CONSTR_CHOICE
+                    /* (so has one which holds an open type and this
+                     * DEFAULT) */
+                    || (a == child->parent_expr
+                        && (go_member_is_open_default(child)
+                            || go_is_field_shaped_spec(a))))) {
             /* an inline SEQUENCE / SET element or alternative: a node with
              * its own reader (the Flat slot of an alternative may be a
              * pointer to it) */
@@ -512,8 +517,10 @@ dflt_fn_build(struct walk_ctx *ctx, asn1p_expr_t *child, const char *owner,
     dflt_push(&f->desc, &f->ndesc, strdup(child->Identifier ? child->Identifier : ""));
     dflt_push(&f->gopath, &f->ngo, strdup(fgo));
     if(go_is_struct_kind(child->expr_type) || go_is_list_kind(child->expr_type)
-       || child->expr_type == ASN_CONSTR_CHOICE) {
-        /* an inline member: `struct <compound cid>` */
+       || child->expr_type == ASN_CONSTR_CHOICE
+       || go_member_is_open_default(child)) {
+        /* an inline member (the union of an open type too): `struct
+         * <compound cid>` */
         char *mc = go_own_mkid(child);
         char *nc = go_cid_compound(cid, "__", mc);
         f->tree_ctype = go_str_append(strdup("struct "), nc);
@@ -680,6 +687,15 @@ go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,
     int form = 1;
     char *lit = NULL;
     if(!dv) return;
+    if(go_member_is_open_default(child)) {
+        /* A func, only where one alternative permits the value: with more,
+         * the identifier decides which one, and the func could not. It is
+         * no part of New<T>(): nil already stands for the DEFAULT. */
+        if(!(child->_mark & TM_OPEN_DEFAULT_ONE)) return;
+        form = 6;
+        lit = strdup("");
+        goto record;
+    }
     if(child->expr_type == A1TC_REFERENCE || child->meta_type == AMT_TYPEREF) {
         term = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, child);
         if(!term) term = child;
@@ -852,6 +868,7 @@ go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,
         }
         return;
     }
+record:
     if(!lit) { ctx->bag->failed = 1; return; }
     const char *owner = ctx->bag->rows[field_row_ix].sf_owner;
     const char *fgo = ctx->bag->rows[field_row_ix].goName;
@@ -869,10 +886,11 @@ go_note_default_value(struct walk_ctx *ctx, asn1p_expr_t *child,
     r->dflt_owner = strdup(owner);
     r->dflt_field = strdup(fgo);
     r->dflt_field_row = field_row_ix;
-    if(form == 4) {
+    if(form == 4 || form == 6) {
         r->dfn = dflt_fn_build(ctx, child, owner, fgo);
         /* An owner the helper cannot reach (see dflt_fn_build) has no Default
          * func; the member itself works. */
         if(!r->dfn) r->dflt_form = 5;
+        else r->dfn->open_type = form == 6;
     }
 }

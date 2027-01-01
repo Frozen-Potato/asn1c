@@ -1891,7 +1891,10 @@ asn1f_check_open_type_value(arg_t *arg, const asn1p_value_t *v, int lineno) {
 
 	for(depth = 0; type->expr_type == A1TC_REFERENCE && depth < 64; depth++) {
 		asn1p_ref_t *ref = type->reference;
-		asn1p_expr_t *next = asn1f_lookup_symbol(arg, type->rhs_pspecs, ref);
+		asn1p_expr_t *next;
+		/* "c < Ch": the type of the alternative is not told here */
+		if(type->selection) return 0;
+		next = asn1f_lookup_symbol(arg, type->rhs_pspecs, ref);
 		if(!next && ref->module && ref->module != arg->mod)
 			next = WITH_MODULE(ref->module,
 				asn1f_lookup_symbol(arg, type->rhs_pspecs, ref));
@@ -1933,6 +1936,179 @@ asn1f_check_open_type_value(arg_t *arg, const asn1p_value_t *v, int lineno) {
 		}
 	}
 	return 0;
+}
+
+static void
+quiet_error(int severity, const char *fmt, ...) {
+	(void)severity;
+	(void)fmt;
+}
+
+/*
+ * The built-in type behind "type", or 0 where it cannot be told (a name which
+ * is not defined is left to the other checks).
+ */
+static asn1p_expr_t *
+exception_type(arg_t *arg, asn1p_expr_t *type) {
+	void (*eh)(int, const char *, ...) = arg->eh;
+	int saved = errno, depth;
+
+	arg->eh = quiet_error;
+	for(depth = 0; type && type->expr_type == A1TC_REFERENCE
+	    && depth < 64; depth++) {
+		asn1p_ref_t *ref = type->reference;
+		asn1p_expr_t *next;
+		/* "CL.&T", "p{a}": not told */
+		if(type->rhs_pspecs || type->selection || !ref
+		   || strchr(ref->components[ref->comp_count - 1].name, '&')) {
+			type = NULL;
+			break;
+		}
+		/* a name means what it means where it is written */
+		next = WITH_MODULE(ref->module ? ref->module : arg->mod,
+			asn1f_lookup_symbol(arg, NULL, ref));
+		type = next && !next->lhs_params ? next : NULL;
+	}
+	arg->eh = eh;
+	errno = saved;
+	if(!type || type->selection) return NULL;
+	return (type->expr_type >= ASN_CONSTR_SEQUENCE
+		&& type->expr_type <= ASN_CONSTR_SET_OF)
+		|| (type->expr_type >= ASN_BASIC_BOOLEAN
+		    && type->expr_type <= ASN_BASIC_DURATION)
+		|| (type->expr_type & ASN_STRING_MASK) ? type : NULL;
+}
+
+/* The type of the value which the name is, or NULL where it cannot be told */
+static asn1p_expr_t *
+exception_value_type(arg_t *arg, const asn1p_value_t *v) {
+	void (*eh)(int, const char *, ...) = arg->eh;
+	int saved = errno;
+	asn1p_expr_t *value, tmp;
+	asn1p_ref_t *ref = v->value.reference;
+
+	if(v->pspecs
+	   || strchr(ref->components[ref->comp_count - 1].name, '&'))
+		return NULL;
+	arg->eh = quiet_error;
+	value = WITH_MODULE(ref->module ? ref->module : arg->mod,
+		asn1f_lookup_symbol(arg, NULL, ref));
+	arg->eh = eh;
+	errno = saved;
+	if(!value || value->meta_type != AMT_VALUE || value->lhs_params)
+		return NULL;
+	if(value->expr_type != A1TC_REFERENCE)
+		return exception_type(arg, value);
+	tmp = *value;
+	tmp.rhs_pspecs = NULL;
+	return WITH_MODULE(value->module, exception_type(arg, &tmp));
+}
+
+/*
+ * Whether the name is an identifier of the NamedNumberList of the type: it
+ * is that identifier even if a value has the same name (X.680 19.12).
+ */
+static int
+is_named_number(const asn1p_expr_t *type, const asn1p_value_t *v) {
+	const asn1p_ref_t *ref = v->value.reference;
+	const asn1p_expr_t *m;
+
+	if(ref->comp_count != 1) return 0;
+	TQ_FOR(m, &(type->members), next)
+		if(m->expr_type == A1TC_UNIVERVAL && m->Identifier
+		   && !strcmp(m->Identifier, ref->components[0].name))
+			return 1;
+	return 0;
+}
+
+/*
+ * X.680 53.4: an ExceptionIdentification which is a number or a DefinedValue
+ * is an integer; in "Type : Value" the value is one of the type. Its
+ * constraints are not checked, and what cannot be told is accepted.
+ */
+static int
+check_exception(arg_t *arg, const asn1p_value_t *v, int lineno) {
+	asn1p_expr_t *type = NULL, *found;
+	const asn1p_value_t *value = v;
+	asn1p_expr_type_e etype = ASN_BASIC_INTEGER;
+	int ok = 1;
+	arg_t in = *arg;
+
+	if(v->type == ATV_OPEN_TYPE) {
+		value = v->value.open_type.value;
+		type = exception_type(arg,
+			v->value.open_type.type->value.v_type);
+		if(!type) return 0;
+		etype = type->expr_type;
+		in.expr = type;
+		if(type->module) in.mod = type->module;
+	}
+	if(value->type == ATV_REFERENCED) {
+		found = type && is_named_number(type, value) ? NULL
+			: exception_value_type(arg, value);
+		/* only the types whose names are one kind of value */
+		if(found && (etype == ASN_BASIC_INTEGER
+			     || etype == ASN_BASIC_BOOLEAN
+			     || etype == ASN_BASIC_NULL)
+		   && found->expr_type != etype)
+			ok = 0;
+	} else if(v->type == ATV_OPEN_TYPE) {
+		if(value->type != ATV_OPEN_TYPE)
+			ok = asn1f_value_of_kind(&in, etype, value);
+	} else {
+		/* a name which was replaced by its value */
+		ok = value->type != ATV_TRUE && value->type != ATV_FALSE
+			&& value->type != ATV_NULL && value->type != ATV_STRING
+			&& value->type != ATV_REAL;
+	}
+	if(!ok) {
+		const char *text = asn1f_printable_value(
+			(asn1p_value_t *)(uintptr_t)value);
+		if(first_report(arg, lineno, text))
+			FATAL("Exception value %s at line %d is not a value of "
+			      "%s (X.680 53.4)", text, lineno,
+			      ASN_EXPR_TYPE2STR(etype));
+		return -1;
+	}
+	return 0;
+}
+
+static int
+check_exceptions_of(arg_t *arg, const asn1p_constraint_t *ct, int depth) {
+	unsigned int i;
+	int ret = 0;
+
+	if(!ct || depth > 64) return 0;
+	if(ct->exception && check_exception(arg, ct->exception, ct->_lineno))
+		ret = -1;
+	/* "(INTEGER (0..5, ... ! b))" */
+	if(ct->containedSubtype && ct->containedSubtype->type == ATV_TYPE
+	   && check_exceptions_of(arg,
+		ct->containedSubtype->value.v_type->constraints, depth + 1))
+		ret = -1;
+	for(i = 0; i < ct->el_count; i++)
+		if(check_exceptions_of(arg, ct->elements[i], depth + 1))
+			ret = -1;
+	return ret;
+}
+
+/*
+ * The exception specifications of the constraints and extension markers
+ * (X.680 53.4). Parameterized definitions are not visited, their instances
+ * are, with the actual parameters in their places.
+ */
+int
+asn1f_check_exceptions(arg_t *arg) {
+	asn1p_expr_t *expr = arg->expr;
+	int ret = check_exceptions_of(arg, expr->constraints, 0);
+
+	if(expr->expr_type == A1TC_EXTENSIBLE) {
+		const asn1p_value_t *v = expr->exception
+			? expr->exception : expr->value;
+		if(v && check_exception(arg, v, expr->_lineno))
+			ret = -1;
+	}
+	return ret;
 }
 
 /*

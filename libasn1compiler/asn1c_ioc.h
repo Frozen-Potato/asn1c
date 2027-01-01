@@ -57,6 +57,22 @@ int asn1c_open_alt_is_pointer(arg_t *arg, asn1p_expr_t *holder,
 void asn1c_open_type_name_alternative(asn1p_t *asn, asn1p_expr_t *choice,
                                       asn1p_expr_t *m);
 
+/*
+ * Whether the type `a` of an open type alternative is the type `t` written
+ * in a value `Type : Value` (X.681 14.6): the same tags and the same
+ * built-in type or components, whatever subtype constraint either one has.
+ */
+int asn1c_open_type_is(arg_t *arg, const asn1p_expr_t *a,
+    const asn1p_expr_t *t);
+
+/*
+ * The built-in type which `t`, written in a value `Type : Value`, is, where
+ * its DER tag names it: the universal tag of a type which is not constructed
+ * and not ENUMERATED (every such type has the same tag), and no tag written.
+ * Else 0.
+ */
+asn1p_expr_type_e asn1c_open_type_builtin(arg_t *arg, const asn1p_expr_t *t);
+
 /* Do the types `a` and `b` of two objects of a set mean the same? Only then
  * do they share one alternative of the open type. */
 int asn1c_open_type_same(asn1p_t *asn, const asn1p_expr_t *a,

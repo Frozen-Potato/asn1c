@@ -116,6 +116,16 @@ jer_type_decoder_f OPEN_TYPE_value_decode_jer;
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
 
 /*
+ * default_value_cmp of an open type with a DEFAULT and no component relation,
+ * whose type has a universal tag of its own: 0 if sptr holds the BER encoding
+ * of the DEFAULT, which DER leaves out (X.690 11.5). td is that type and xml
+ * the value as the XER document <d>...</d>. Bytes of another codec do not tell
+ * their type.
+ */
+int OPEN_TYPE_raw_default_cmp(const asn_TYPE_descriptor_t *td, const char *xml,
+                              const void *sptr);
+
+/*
  * Put the encoding of sptr, of type td, in the rules of syntax into st (which
  * is zeroed or holds an earlier value). Returns 0, or -1.
  */

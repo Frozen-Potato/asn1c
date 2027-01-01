@@ -279,6 +279,7 @@ asn1p_expr_clone_impl(asn1p_expr_t *expr, int skip_extensions, int copy_actuals,
 	CLVRCLONE(combined_constraints, asn1p_constraint_clone_with_resolver);
 	CLCLONE(lhs_params, asn1p_paramlist_clone);
 	CLVRCLONE(value, asn1p_value_clone_with_resolver);
+	CLVRCLONE(exception, asn1p_value_clone_with_resolver);
 	CLVRCLONE(marker.default_value, asn1p_value_clone_with_resolver);
 	CLCLONE(with_syntax, asn1p_wsyntx_clone);
 	if(copy_actuals && expr->rhs_pspecs) {
@@ -493,6 +494,7 @@ asn1p_expr_free(asn1p_expr_t *expr) {
 		asn1p_paramlist_free(expr->lhs_params);
 		asn1p_expr_free(expr->rhs_pspecs);
 		asn1p_value_free(expr->value);
+		asn1p_value_free(expr->exception);
 		asn1p_value_free(expr->marker.default_value);
 		asn1p_wsyntx_free(expr->with_syntax);
 		if(expr->specializations.pspec) {

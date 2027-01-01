@@ -26,6 +26,9 @@ struct type_same {
         const asn1p_expr_t *a, *b;
     } *seen;
     size_t seen_count, seen_size;
+    /* `b` is a type written in a value, which asn1fix has not processed:
+     * it has no automatic tags and no enumeration numbers yet */
+    int in_value;
 };
 
 /* How far a chain of references is followed */
@@ -364,6 +367,12 @@ type_same_defaults(const asn1p_expr_t *e) {
     return result;
 }
 
+struct type_tag {
+    int tag_class;
+    asn1c_integer_t tag_value;
+    int is_explicit;
+};
+
 static int
 type_same_members(struct type_same *ts, const asn1p_expr_t *a,
                   const asn1p_expr_t *b) {
@@ -410,6 +419,14 @@ type_same_reference(struct type_same *ts, const asn1p_expr_t *a,
     return type_same_expr(ts, ta, tb);
 }
 
+/* A tag which AUTOMATIC TAGS gave to `a`, and `b` does not have yet */
+static int
+type_auto_tagged(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+    return b->tag.tag_class == TC_NOCLASS
+           && a->tag.tag_class == TC_CONTEXT_SPECIFIC
+           && (asn1p_expr_module_flags(b, b->module) & MSF_AUTOMATIC_TAGS);
+}
+
 static int
 type_same_expr(struct type_same *ts, const asn1p_expr_t *a,
                const asn1p_expr_t *b) {
@@ -431,14 +448,17 @@ type_same_expr(struct type_same *ts, const asn1p_expr_t *a,
     ts->seen[ts->seen_count].b = b;
     ts->seen_count++;
 
-    if(a->expr_type != b->expr_type || !type_same_tag(a, b)
+    if(a->expr_type != b->expr_type
+       || (!type_same_tag(a, b) && !(ts->in_value && type_auto_tagged(a, b)))
        || !type_same_jer(a, b)
-       || type_same_defaults(a) != type_same_defaults(b))
+       || (!ts->in_value && type_same_defaults(a) != type_same_defaults(b)))
         return 0;
     ca = a->combined_constraints ? a->combined_constraints : a->constraints;
     cb = b->combined_constraints ? b->combined_constraints : b->constraints;
     if(!type_same_constraint(ts, ca, a, cb, b)) return 0;
-    if(!type_same_value(ts, a->value, a, b->value, b)) return 0;
+    if(!(ts->in_value && a->meta_type == AMT_VALUE && !b->value)
+       && !type_same_value(ts, a->value, a, b->value, b))
+        return 0;
     if(!type_same_reference(ts, a, b)) return 0;
     /* The actual parameters: two instances of one template */
     if(!a->rhs_pspecs != !b->rhs_pspecs) return 0;
@@ -469,7 +489,7 @@ int
 asn1c_open_type_same(asn1p_t *asn, const asn1p_expr_t *a,
                      const asn1p_expr_t *b) {
     const asn1p_constraint_t *ca, *cb;
-    struct type_same ts = { asn, NULL, 0, 0 };
+    struct type_same ts = { asn, NULL, 0, 0, 0 };
     int same;
 
     if(!a || !b || !a->Identifier || !b->Identifier)
@@ -492,6 +512,79 @@ asn1c_open_type_same(asn1p_t *asn, const asn1p_expr_t *a,
     same = type_same_expr(&ts, a, b);
     free(ts.seen);
     return same;
+}
+
+/*
+ * The tags of the type `e`, through its references, outermost first: class
+ * and number of each, and whether it is EXPLICIT. -1 if there are too many.
+ */
+static int
+type_tag_chain(struct type_same *ts, const asn1p_expr_t *e,
+               struct type_tag *out, int max, const asn1p_expr_t **terminal) {
+    int count = 0;
+
+    for(int depth = 0; e && depth < TYPE_SAME_CHAIN; depth++) {
+        if(e->tag.tag_class != TC_NOCLASS) {
+            for(int n = 0; n <= e->tag.inner_count; n++) {
+                struct asn1p_type_tag_s t =
+                    n ? asn1p_tag_nth(&e->tag, n) : e->tag;
+                if(count >= max) return -1;
+                out[count].tag_class = t.tag_class;
+                out[count].tag_value = t.tag_value;
+                out[count].is_explicit =
+                    t.tag_mode == TM_EXPLICIT
+                    || (t.tag_mode == TM_DEFAULT
+                        && !(asn1p_expr_module_flags(e, e->module)
+                             & (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS)));
+                count++;
+            }
+        }
+        *terminal = e;
+        if(e->expr_type != A1TC_REFERENCE) break;
+        e = type_same_referred(ts, e);
+        if(!e) return -1;
+    }
+    return count;
+}
+
+int
+asn1c_open_type_is(arg_t *arg, const asn1p_expr_t *a, const asn1p_expr_t *t) {
+    struct type_same ts = { arg->asn, NULL, 0, 0, 0 };
+    struct type_tag ta[16], tb[16];
+    const asn1p_expr_t *end_a = NULL, *end_b = NULL;
+    int na = type_tag_chain(&ts, a, ta, 16, &end_a);
+    int nb = type_tag_chain(&ts, t, tb, 16, &end_b);
+    int same = na >= 0 && na == nb && end_a->expr_type == end_b->expr_type;
+
+    for(int n = 0; same && n < na; n++)
+        same = ta[n].tag_class == tb[n].tag_class
+               && ta[n].tag_value == tb[n].tag_value
+               && ta[n].is_explicit == tb[n].is_explicit;
+    if(same && end_a != end_b
+       && ((end_a->expr_type & ASN_CONSTR_MASK)
+           || end_a->expr_type == ASN_BASIC_ENUMERATED)) {
+        ts.in_value = 1;
+        same = type_same_members(&ts, end_a, end_b);
+    }
+    free(ts.seen);
+    return same;
+}
+
+asn1p_expr_type_e
+asn1c_open_type_builtin(arg_t *arg, const asn1p_expr_t *t) {
+    struct type_same ts = { arg->asn, NULL, 0, 0, 0 };
+    struct type_tag tags[16];
+    const asn1p_expr_t *end = NULL;
+    int count = type_tag_chain(&ts, t, tags, 16, &end);
+    asn1p_expr_type_e etype = end ? end->expr_type : 0;
+
+    free(ts.seen);
+    if(count != 0 || etype == ASN_BASIC_ENUMERATED
+       || !((etype & ASN_BASIC_MASK) || (etype & ASN_STRING_MASK))
+       || etype == ASN_BASIC_EXTERNAL || etype == ASN_BASIC_EMBEDDED_PDV
+       || etype == ASN_BASIC_CHARACTER_STRING || etype == ASN_TYPE_ANY)
+        return 0;
+    return etype;
 }
 
 /*

@@ -10,6 +10,7 @@
 #include <per_opentype.h>
 #include <asn_random_fill.h>
 #include <errno.h>
+#include <xer_decoder.h>
 
 asn_TYPE_operation_t asn_OP_OPEN_TYPE = {
 	OPEN_TYPE_free,
@@ -1452,3 +1453,91 @@ OPEN_TYPE_aper_get_elem(const asn_codec_ctx_t *opt_codec_ctx,
 }
 
 #endif  /* ASN_DISABLE_PER_SUPPORT */
+
+/* The entry of the DEFAULT for the alternative `present`, or 0 */
+static const asn_open_type_default_t *
+open_type_default_entry(const asn_open_type_default_t *dflt, size_t count,
+                        unsigned present) {
+    size_t i;
+    for(i = 0; i < count; i++)
+        if(dflt[i].present == present) return &dflt[i];
+    return 0;
+}
+
+int
+OPEN_TYPE_default_set(const asn_TYPE_descriptor_t *td, void **sptr,
+                      const asn_open_type_default_t *dflt, size_t count) {
+    const asn_CHOICE_specifics_t *specs =
+        (const asn_CHOICE_specifics_t *)td->specifics;
+    const asn_open_type_default_t *entry = dflt;
+    const asn_TYPE_member_t *alt;
+    asn_codec_ctx_t ctx;
+    asn_dec_rval_t rv;
+    void *st = *sptr;
+    void *value;
+    void **pp;
+
+    if(st) {
+        entry = open_type_default_entry(dflt, count,
+                                        CHOICE_variant_get_presence(td, st));
+        if(!entry) return 1;
+    } else {
+        st = CALLOC(1, specs->struct_size);
+        if(!st || CHOICE_variant_set_presence(td, st, entry->present)) {
+            FREEMEM(st);
+            return -1;
+        }
+    }
+    alt = &td->elements[entry->present - 1];
+    value = (char *)st + alt->memb_offset;
+    if(alt->flags & ATF_POINTER) {
+        pp = (void **)value;
+    } else {
+        pp = &value;
+    }
+    memset(&ctx, 0, sizeof(ctx));
+    rv = alt->type->op->xer_decoder(
+        (entry->flags & 1) ? &asn_xer_mark_base_ctx : &ctx, alt->type, pp, "d",
+        entry->xml, strlen(entry->xml));
+    if(rv.code != RC_OK) {
+        if(!*sptr) ASN_STRUCT_FREE(*td, st);
+        return -1;
+    }
+    *sptr = st;
+    return 0;
+}
+
+int
+OPEN_TYPE_default_cmp(const asn_TYPE_descriptor_t *td, const void *sptr,
+                      const asn_open_type_default_t *dflt, size_t count) {
+    const asn_CHOICE_specifics_t *specs =
+        (const asn_CHOICE_specifics_t *)td->specifics;
+    const asn_open_type_default_t *entry;
+    const asn_TYPE_member_t *alt;
+    const char *a, *b;
+    void *dv;
+    int r = 1;
+
+    if(!sptr) return -1; /* No value is not a default value */
+    entry = open_type_default_entry(dflt, count,
+                                    CHOICE_variant_get_presence(td, sptr));
+    if(!entry) return 1;
+    dv = CALLOC(1, specs->struct_size);
+    if(!dv || CHOICE_variant_set_presence(td, dv, entry->present)
+       || OPEN_TYPE_default_set(td, &dv, dflt, count)) {
+        ASN_STRUCT_FREE(*td, dv);
+        return -1;
+    }
+    alt = &td->elements[entry->present - 1];
+    a = (const char *)sptr + alt->memb_offset;
+    b = (const char *)dv + alt->memb_offset;
+    if(alt->flags & ATF_POINTER) {
+        a = *(const char *const *)a;
+        b = *(const char *const *)b;
+    }
+    if(a && b)
+        r = (entry->flags & 2) ? asn_default_cmp(alt->type, a, b)
+                               : alt->type->op->compare_struct(alt->type, a, b);
+    ASN_STRUCT_FREE(*td, dv);
+    return r;
+}

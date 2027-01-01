@@ -1,0 +1,35 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2790
+
+ModuleOpenTypeDefault
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2790 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+-- A DEFAULT of an open type which a component relation selects a type for
+-- (X.681 14.6, 14.8): the value is that of the DEFAULT (X.680 25.12) where the
+-- identifier selects its type, by a row which permits the value.
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+
+Sq ::= SEQUENCE { x INTEGER, y BOOLEAN DEFAULT TRUE }
+
+S CL ::= { {ID 1 TY INTEGER (0..7)} | {ID 2 TY INTEGER (10..20)}
+	| {ID 3 TY INTEGER} | {ID 4 TY BOOLEAN} | {ID 5 TY Sq}, ... }
+
+five CL.&T ::= INTEGER : 5
+
+T ::= SEQUENCE { id CL.&id({S}), a CL.&T({S}{@id}) DEFAULT INTEGER : 5 }
+U ::= SEQUENCE { id CL.&id({S}), a CL.&T({S}{@id}) DEFAULT Sq : {x 3} }
+V ::= SEQUENCE { a CL.&T({S}{@id}) DEFAULT five, id CL.&id({S}) }
+W ::= SEQUENCE { id CL.&id({S}), ...,
+	[[ b BOOLEAN OPTIONAL, a CL.&T({S}{@id}) DEFAULT INTEGER : 5 ]] }
+X ::= SEQUENCE { id CL.&id({S}),
+	in SEQUENCE { a CL.&T({S}{@id}) DEFAULT INTEGER : 5 } }
+Y ::= SET { a CL.&T({S}{@id}) DEFAULT INTEGER : 5, id CL.&id({S}) }
+
+END

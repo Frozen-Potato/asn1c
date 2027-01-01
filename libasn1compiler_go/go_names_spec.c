@@ -30,6 +30,7 @@ go_is_field_shaped_spec(asn1p_expr_t *seq_terminal) {
  * the name the ctor layer resolves consts BY (value-consts typed it, enum
  * consts owned by it) instead of any name-shape assumption. Malloc'd;
  * NULL when the declared type does not resolve. */
+static int go_member_may_be_absent(const asn1p_expr_t *m);
 static char *column_governing_go(struct walk_ctx *ctx, asn1p_expr_t *field);
 static int column_literal(struct walk_ctx *ctx, asn1p_expr_t *field,
                           const asn1p_value_t *v, char *buf, size_t size,
@@ -813,6 +814,11 @@ emit_spec_value_member(struct walk_ctx *ctx, const char *x_go,
         ft = go_str_append(ft, "Value");
         go_row_set_field_type(ctx->bag, ft);
         free(ft);
+        if(go_member_is_open_default(open_member)) {
+            go_note_default_value(ctx, open_member, parent_path,
+                                  ctx->bag->n_rows - 1);
+            if(ctx->bag->failed) return -1;
+        }
         /* Flat: the value member nests the open-type
          * union INLINE ({present, alts...}) — the verbatim .h `value`
          * member. Mint the nested node (its cid = <x_cid>__value so the
@@ -1647,8 +1653,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                      id_literal, id_gonm,
                                      crit_plain ? NULL : crit_tok,
                                      crit_unset ? NULL : crit_gonm, val_tok,
-                                     (valmember->marker.flags & EM_OMITABLE)
-                                         == EM_OMITABLE, row_id_pred);
+                                     go_member_may_be_absent(valmember), row_id_pred);
               record_id_type(ctx, id_mem);
               if(crit_lit[0]) go_conv_record_ioc_crit_lit(crit_lit);
               }
@@ -2290,8 +2295,23 @@ emit_value_pr_nothing(struct walk_ctx *ctx, const char *x_go,
  * bits, so `flags == EM_DEFAULT` would miss). */
 int
 go_member_is_default(const asn1p_expr_t *child) {
+    if(go_member_is_open_default(child)) return 0;
     return (child->marker.flags & (EM_DEFAULT & ~EM_INDIRECT))
            == (EM_DEFAULT & ~EM_INDIRECT);
+}
+
+/* A DEFAULT of an open type: a pointer in C and in Go, as an OPTIONAL one. */
+int
+go_member_is_open_default(const asn1p_expr_t *child) {
+    return child->marker.default_value
+           && child->marker.default_value->type == ATV_OPEN_TYPE;
+}
+
+/* May the member be NULL in C: an extension addition, or such a DEFAULT. */
+static int
+go_member_may_be_absent(const asn1p_expr_t *m) {
+    return (m->marker.flags & EM_OMITABLE) == EM_OMITABLE
+           || go_member_is_open_default(m);
 }
 
 /* go_member_stars: the Go pointer-star rule for a struct member (the struct-body pass).
@@ -2365,6 +2385,8 @@ go_member_stars(struct walk_ctx *ctx, asn1p_expr_t *child, const char *path) {
      * copies it onto the member's field row) — reported at run end,
      * purely informational. */
     ctx->last_opt_extra = 0;
+    if(go_member_is_open_default(child))
+        return "*";
     if((child->marker.flags & EM_OPTIONAL) == EM_OPTIONAL) {
         if(child->marker.flags & ~EM_OPTIONAL)
             ctx->last_opt_extra = child->marker.flags & ~EM_OPTIONAL;
@@ -2587,7 +2609,7 @@ go_record_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
         char *vg = go_mk_member(sv), *vm = go_mk_member(o);
         char *ig = igrp ? go_mk_member(igrp) : NULL, *im = go_mk_member(idm);
         go_conv_record_cross_check(top_cid, vg, vm,
-            (o->marker.flags & EM_OMITABLE) == EM_OMITABLE,
+            go_member_may_be_absent(o),
             ig, im, (idm->marker.flags & EM_OMITABLE) == EM_OMITABLE);
         free(vg); free(vm); free(ig); free(im);
     }
@@ -2609,7 +2631,7 @@ go_record_cross_checks(struct walk_ctx *ctx, asn1p_expr_t *top,
         char *vm = go_mk_member(o);
         char *ig = go_mk_member(igrp), *im = go_mk_member(idm);
         go_conv_record_cross_check(top_cid, NULL, vm,
-            (o->marker.flags & EM_OMITABLE) == EM_OMITABLE,
+            go_member_may_be_absent(o),
             ig, im, (idm->marker.flags & EM_OMITABLE) == EM_OMITABLE);
         free(vm); free(ig); free(im);
     }
@@ -2734,7 +2756,7 @@ dotted_presence(struct walk_ctx *ctx, asn1p_expr_t *cont, const char *base,
             cond = c;
             ptr = choice_alt_is_ptr(m);
         } else {
-            ptr = (m->marker.flags & EM_OMITABLE) == EM_OMITABLE;
+            ptr = go_member_may_be_absent(m);
         }
         snprintf(next, sizeof next, "%s%s%s", acc, base_ptr ? "->" : ".", tok);
         free(tok);
@@ -2767,7 +2789,7 @@ dotted_holder(struct walk_ctx *ctx, asn1p_expr_t *top, const char *top_cid,
         const char *node = NULL;
         char *vc = NULL, *ic = NULL, *tok;
         asn1p_expr_t *first = dotted_member(holder, path, NULL), *cont;
-        int oopt = (o->marker.flags & EM_OMITABLE) == EM_OMITABLE;
+        int oopt = go_member_may_be_absent(o);
         if(first && first != o && !go_open_at_outer(o, k)) {
             /* the id is in the struct of the open type */
             cont = holder;
@@ -2932,7 +2954,7 @@ outer_open_key(struct ov_state *st, asn1p_expr_t *m, asn1p_expr_t *lab,
         }
     if(ic && strcmp(ic, "1") != 0) {
         char *mt = go_mk_member(lab);
-        char *vc = (m == lab && (m->marker.flags & EM_OMITABLE) == EM_OMITABLE)
+        char *vc = (m == lab && go_member_may_be_absent(m))
             ? dfmt("%s && %s%s%s", conds, acc, acc_ptr ? "->" : ".", mt)
             : strdup(conds);
         go_conv_record_cross_check_loops(st->top_cid, vc, ic, mt, st->nloops,
@@ -3001,7 +3023,7 @@ outer_visit(struct ov_state *st, asn1p_expr_t *cont, const char *acc,
         is_group = go_is_struct_kind(m->expr_type)
                    && (m->marker.flags & EM_EXTENSION_GROUP);
         if(!is_group && !m->Identifier) continue;
-        mopt = (m->marker.flags & EM_OMITABLE) == EM_OMITABLE;
+        mopt = go_member_may_be_absent(m);
         /* a CHOICE alternative (see choice_alt_is_ptr), a group and an
          * OPTIONAL member are pointers */
         ptr = mopt || is_group || (is_choice && choice_alt_is_ptr(m));

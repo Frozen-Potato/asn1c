@@ -1,0 +1,73 @@
+
+-- OK: Everything is fine
+
+-- An open type value, Type ":" Value (X.681 14.6), as an actual parameter
+-- (X.683 9.5), also where the dummy reference is a DEFAULT (X.680 25.12).
+
+ModuleOpenTypeActual
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2811 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS ET FROM ModuleOpenTypeActualTypes;
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+MyInt ::= INTEGER (0..100)
+Ch ::= CHOICE { c INTEGER, d BOOLEAN }
+Q{T} ::= SEQUENCE { q T }
+n INTEGER ::= 7
+w CL.&T ::= INTEGER : 5
+P{CL.&T:v} ::= SEQUENCE { a INTEGER }
+T1 ::= P{INTEGER : 5}
+Ds CL ::= { {ID 1 TY INTEGER} | {ID 2 TY BOOLEAN}, ... }
+Dv{CL:S, CL.&T:v} ::= SEQUENCE {
+	id CL.&id ({S}),
+	a CL.&T ({S}{@id}) DEFAULT v
+}
+D1 ::= Dv{{Ds}, INTEGER : 5}
+D2 ::= Dv{{Ds}, BOOLEAN : TRUE}
+T2 ::= P{INTEGER : -5}
+T3 ::= P{BOOLEAN : TRUE}
+T4 ::= P{NULL : NULL}
+T5 ::= P{OCTET STRING : 'AF'H}
+T6 ::= P{BIT STRING : '0101'B}
+T7 ::= P{IA5String : "ab:c"}
+T8 ::= P{OBJECT IDENTIFIER : { 1 2 3 }}
+T9 ::= P{ENUMERATED { x, y } : y}
+T10 ::= P{REAL : 1.5}
+T11 ::= P{MyInt : n}
+T12 ::= P{ModuleOpenTypeActualTypes.ET : 5}
+T13 ::= P{ET : 5}
+T14 ::= P{[5] INTEGER : 5}
+T15 ::= P{[APPLICATION 3] IMPLICIT MyInt : 5}
+T16 ::= P{SEQUENCE { a INTEGER, b BOOLEAN } : { a 1, b FALSE }}
+T17 ::= P{Q{INTEGER} : { q 1 }}
+T18 ::= P{INTEGER (0..7) : 5}
+T19 ::= P{c < Ch : 5}
+T20 ::= P{Ch : c : 5}
+T21 ::= P{SEQUENCE OF INTEGER : { 1, 2 }}
+T22 ::= P{CHARACTER STRING : { identification syntax : { 1 2 }, string-value 'AA'H }}
+T24 ::= P{w}
+T25 ::= P{UTF8String : { 0, 0, 1, 2 }}
+T26 ::= P{INTEGER{one(1)} : one}
+-- beside other actuals, through two templates
+P2{INTEGER:k, CL.&T:v, T} ::= P3{k, v, T}
+P3{INTEGER:k, CL.&T:v, T} ::= SEQUENCE { a INTEGER (0..k), b T }
+U1 ::= P2{3, INTEGER : 5, BOOLEAN}
+U2 ::= P2{4, w, MyInt}
+U3 ::= SEQUENCE { m P2{3, MyInt : 5, NULL} }
+-- a CHOICE value stays a CHOICE value
+V{Ch:x} ::= SEQUENCE { a Ch DEFAULT x }
+C1 ::= V{c : 5}
+C2 ::= V{d : TRUE}
+-- value and object
+pv{CL.&T:v} INTEGER ::= 3
+y INTEGER ::= pv{INTEGER : 5}
+Y ::= INTEGER (0..pv{BOOLEAN : TRUE})
+po{CL.&T:v} CL ::= { ID 2 TY NULL }
+o1 CL ::= po{INTEGER : 5}
+Set CL ::= { po{MyInt : 5} }
+H ::= SEQUENCE { id CL.&id({Set}), v CL.&T({Set}{@id}) }
+H2 ::= SEQUENCE { id CL.&id, v CL.&T } (WITH COMPONENTS { ..., id (2) })
+END
+ModuleOpenTypeActualTypes DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+ET ::= INTEGER
+END

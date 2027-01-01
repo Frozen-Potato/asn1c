@@ -413,6 +413,7 @@ void go_spec_alias_note(const asn1p_expr_t *expr, const char *module,
 void go_spec_alias_add(struct name_bag *b);
 void go_open_elem_reset(void);
 int go_member_is_default(const asn1p_expr_t *child);
+int go_member_is_open_default(const asn1p_expr_t *child);
 int go_member_names_instance(struct walk_ctx *ctx, asn1p_expr_t *child,
                              asn1p_expr_t *terminal);
 const char *go_member_stars(struct walk_ctx *ctx, asn1p_expr_t *child, const char *path);

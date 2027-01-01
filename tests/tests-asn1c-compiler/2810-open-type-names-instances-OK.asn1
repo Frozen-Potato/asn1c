@@ -1,0 +1,38 @@
+
+-- OK: Everything is fine
+
+-- Instances of one parameterized type whose object sets hold the same inline
+-- type: the names of its components in the generated C are not to repeat.
+
+ModuleOpenTypeNamesInstances
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2810 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+
+a1 CL ::= { ID 1 TY SEQUENCE { a INTEGER (0..3) } }
+o1 CL ::= { ID 2 TY NULL }
+
+TT{CL:S} ::= SEQUENCE { id CL.&id({S}), v CL.&T({S}{@id}) }
+NT{INTEGER:n, CL:S} ::= SEQUENCE {
+	x INTEGER (0..n), id CL.&id({S}), v CL.&T({S}{@id}) }
+
+H1 ::= SEQUENCE {
+	t TT{{ {ID 1 TY SEQUENCE { a INTEGER (0..3) }} | {ID 6 TY INTEGER} }},
+	v TT{{ {ID 1 TY SEQUENCE { a INTEGER (0..3) }} }} }
+H2 ::= SEQUENCE {
+	t TT{{ {ID 1 TY SEQUENCE { a INTEGER (0..3) }} }},
+	v TT{{ {ID 1 TY SEQUENCE { a INTEGER (0..7) }} | {ID 6 TY INTEGER} }} }
+H3 ::= SEQUENCE {
+	t NT{3, { {ID 1 TY SEQUENCE { a INTEGER (0..3) }} }},
+	v NT{4, { {ID 1 TY SEQUENCE { a INTEGER (0..3) }} }} }
+H4 ::= SEQUENCE {
+	t TT{{ {ID 1 TY SEQUENCE { a SEQUENCE { b INTEGER (0..3) } }} }},
+	v TT{{ {ID 1 TY SEQUENCE { a SEQUENCE { b INTEGER (0..7) } }} |
+		{ID 2 TY NULL} }},
+	w TT{{ a1 }},
+	y TT{{ a1 | o1 }} }
+
+END

@@ -78,5 +78,8 @@ int asn1f_check_roid_value_who(arg_t *arg, const asn1p_value_t *value,
 int asn1f_check_roid_constraints(arg_t *arg, const asn1p_constraint_t *ct);
 int asn1f_check_module_oid(arg_t *arg);
 
+/* The exception specifications (X.680 53.4) */
+int asn1f_check_exceptions(arg_t *arg);
+
 
 #endif	/* ASN1FIX_CONSTRAINT_H */

@@ -237,6 +237,9 @@ typedef struct asn1p_expr_s {
 	 */
 	asn1p_value_t *value;
 
+	/* of "..." where it is not in "value" (X.680 53.4) */
+	asn1p_value_t *exception;
+
 	/*
 	 * The WITH SYNTAX clause.
 	 */
@@ -407,6 +410,10 @@ typedef struct asn1p_expr_s {
 				    * refused, and it was said */
 	  , TM_INSTANCE_FIELD = (1<<24) /* Set by asn1c: the copy of a class
 					* field's type made for "P{...}" */
+	  , TM_OPEN_DEFAULT = (1<<25) /* Set by asn1c: an open type member
+					* whose DEFAULT callbacks are made */
+	  , TM_OPEN_DEFAULT_ONE = (1<<26) /* Set by asn1c: ... and one
+					* alternative only permits the DEFAULT */
 	} _mark;
 
 	/*

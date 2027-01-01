@@ -438,7 +438,8 @@ go_mark_ctors(struct name_bag *b) {
             gsmulti_add(&fields, k, i);
             free(k);
         }
-        if(r->kind == GK_DEFAULT_VALUE && r->dflt_owner && r->dflt_field) {
+        if(r->kind == GK_DEFAULT_VALUE && r->dflt_owner && r->dflt_field
+           && r->dflt_form != 6) {
             k = ctor_key(r->module, r->dflt_owner, r->dflt_field);
             gsmulti_add(&dflts, k, i);
             free(k);
@@ -483,7 +484,8 @@ go_mark_ctors(struct name_bag *b) {
     /* the structs with a DEFAULT member */
     for(int i = 0; i < b->n_rows; i++) {
         struct name_row *d = &b->rows[i];
-        if(d->kind != GK_DEFAULT_VALUE || !d->dflt_owner) continue;
+        if(d->kind != GK_DEFAULT_VALUE || !d->dflt_owner
+           || d->dflt_form == 6) continue;
         char *k = ctor_key(d->module, d->dflt_owner, NULL);
         int n;
         const int *o = gsmulti_get(&by_mod, k, &n);

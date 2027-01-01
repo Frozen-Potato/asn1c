@@ -420,11 +420,15 @@ typedef struct asn_TYPE_descriptor_s {
                               _asn_outer = OPEN_TYPE_outer_late (the open
                               types below are skipped), and again, from the
                               same encoding, when all the members are in */
-    ATF_OPTIONAL_ADDITION = 0x80 /* A single extension addition marked
+    ATF_OPTIONAL_ADDITION = 0x80, /* A single extension addition marked
                               OPTIONAL: it may be absent while a later one is
                               present (X.680 25.15). Without the flag (also
                               in the code of an older asn1c) the random fill
                               takes it to be possibly mandatory */
+    ATF_OPEN_DEFAULTS = 0x100 /* On the first member of a SEQUENCE or SET:
+                              an open type of it, or of a type written in
+                              it, has a DEFAULT which decoders fill in.
+                              Without the flag nothing is looked for */
   };
 typedef struct asn_TYPE_member_s {
     enum asn_TYPE_flags_e flags; /* Element's presentation flags */

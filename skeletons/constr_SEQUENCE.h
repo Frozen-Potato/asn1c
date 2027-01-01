@@ -231,14 +231,67 @@ int SEQUENCE_group_needs_outer(const asn_TYPE_member_t *group);
 /* After decoding: whether every group of td present in st has all its
  * mandatory components (the decoders record each one they decode). */
 int SEQUENCE_groups_complete(const asn_TYPE_descriptor_t *td, const void *st);
+/*
+ * Whether the value memb_ptr of the member elm of sptr is its DEFAULT, to be
+ * left out by a canonical encoder. That of an open type is one only where the
+ * component relation selects its type (X.680 25.12, X.682 10.20).
+ */
+int SEQUENCE_is_default(const asn_TYPE_descriptor_t *td, const void *sptr,
+						const asn_TYPE_member_t *elm, const void *memb_ptr);
+
+/*
+ * Fill the absent member *memb_ptr2 of st with its DEFAULT; an open type only
+ * where the component relation selects the type of the DEFAULT. -1 on failure.
+ */
+int SEQUENCE_fill_default(const asn_TYPE_descriptor_t *td, const void *st,
+						  const asn_TYPE_member_t *elm, void **memb_ptr2);
+
+/*
+ * After the decoding of st: the absent open type members with a DEFAULT, in
+ * [[ ]] groups too. Only now are all the referenced components known.
+ */
+int SEQUENCE_fill_open_defaults(const asn_TYPE_descriptor_t *td, void *st);
+
+/*
+ * The member memb_ptr of sptr as an encoder is given it: where the DEFAULT of
+ * an open type in it is selected by a component of sptr, a copy which refers
+ * to sptr, to be freed (*copy). NULL on failure.
+ */
+const void *SEQUENCE_encoded_member(const asn_TYPE_member_t *elm,
+									const void *memb_ptr, const void *sptr,
+									void **copy);
+
+/* Whether an open type of td has a DEFAULT which decoders fill in */
+#define	SEQUENCE_OPEN_DEFAULTS(td)                        \
+	((td)->elements_count                             \
+	 && ((td)->elements[0].flags & ATF_OPEN_DEFAULTS))
+
+/* SEQUENCE_fill_open_defaults(), called only where there is something */
+#define	SEQUENCE_FILL_OPEN(td, st) \
+	(SEQUENCE_OPEN_DEFAULTS(td) && SEQUENCE_fill_open_defaults(td, st))
+
+/* SEQUENCE_encoded_member(), which only such a member can need */
+#define	SEQUENCE_ENCODED(elm, memb_ptr, sptr, copy)                   \
+	(((elm)->flags & (ATF_OUTER_REF | ATF_GROUP_OUTER))           \
+		 ? SEQUENCE_encoded_member(elm, memb_ptr, sptr, copy) \
+		 : (*(copy) = 0, (const void *)(memb_ptr)))
+
+/* SEQUENCE_is_default(), asked only of a member which has a DEFAULT */
+#define	SEQUENCE_IS_DEFAULT(td, sptr, elm, memb_ptr) \
+	((elm)->default_value_cmp                    \
+	 && SEQUENCE_is_default(td, sptr, elm, memb_ptr))
+
 /* Whether the member elm of a SEQUENCE or SET, whose value is memb_ptr (not
  * NULL), is equal to its DEFAULT, or is a [[ ]] group all of whose components
  * are OPTIONAL or DEFAULT and absent or equal to their DEFAULT: such a value
  * is encoded as an absent one (X.696 16.5.3, 31.9, X.691 19.5, 19.9). */
-int SEQUENCE_member_is_default(const asn_TYPE_member_t *elm,
+int SEQUENCE_member_is_default(const asn_TYPE_descriptor_t *td,
+							   const void *sptr,
+							   const asn_TYPE_member_t *elm,
                                const void *memb_ptr);
 /* 0 where the absent member elm is equal to memb (X.680 25.12), else -1 */
-int SEQUENCE_compare_absent(const asn_TYPE_member_t *elm, const void *memb);
+int SEQUENCE_compare_absent(const asn_TYPE_descriptor_t *td, const void *sptr,
+							const asn_TYPE_member_t *elm, const void *memb);
 /* The random fill of the members of a SEQUENCE or SET structure; an open
  * type member is filled with the type its id component selects, or left
  * absent when it is OPTIONAL. */
@@ -254,7 +307,8 @@ void SEQUENCE_group_component_done(const asn_TYPE_member_t *group,
                                    void *gptr, size_t i);
 /* XER-encode the components of the group at the level of its holder. */
 asn_enc_rval_t SEQUENCE_group_encode_xer(const asn_TYPE_member_t *group,
-                                         const void *gptr, int ilevel,
+                                         const void *gptr, const void *st,
+                                         int ilevel,
                                          enum xer_encoder_flags_e flags,
                                          asn_app_consume_bytes_f *cb,
                                          void *app_key);

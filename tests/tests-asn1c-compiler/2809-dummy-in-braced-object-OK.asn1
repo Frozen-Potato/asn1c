@@ -1,0 +1,78 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2809: a dummy value or type of a parameterized type in an
+-- object written in braces in its body (X.683 8.3, 9.7, 9.8)
+
+ModuleDummyInBracedObject
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2809 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS VB{} FROM ModuleDummyInBracedObjectBody;
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+TT{CL:S} ::= SEQUENCE { id CL.&id({S}), v CL.&T({S}{@id}) }
+S0 CL ::= { {ID 1 TY INTEGER} }
+m INTEGER ::= 7
+-- named numbers and enumerators which read nothing in the braces below hide
+-- no dummy reference "n"
+Unrelated ::= INTEGER { n(1) }
+
+-- a dummy value, with two different actuals
+W1{INTEGER:n} ::= SEQUENCE { t TT{{{ID n TY NULL}}} }
+U1 ::= W1{7}
+H1 ::= SEQUENCE { t TT{{ {ID 7 TY NULL} }} }
+U2 ::= W1{m}
+H2 ::= SEQUENCE { t TT{{ {ID 7 TY NULL} }} }
+U3 ::= W1{8}
+H3 ::= SEQUENCE { t TT{{ {ID 8 TY NULL} }} }
+
+-- a dummy type
+W4{T} ::= SEQUENCE { t TT{{{ID 1 TY T}}} }
+U4 ::= W4{BOOLEAN}
+H4 ::= SEQUENCE { t TT{{ {ID 1 TY BOOLEAN} }} }
+
+-- both, after a set and before the extension marker, passed on twice
+W5{T, CL:S, INTEGER:n} ::= SEQUENCE {
+	t TT{{S, ..., {ID n TY T}}} }
+X5{INTEGER:k} ::= SEQUENCE { w W5{BOOLEAN, {S0}, k} }
+U5 ::= X5{9}
+H5 ::= SEQUENCE { w SEQUENCE {
+	t TT{{ {ID 1 TY INTEGER}, ..., {ID 9 TY BOOLEAN} }} } }
+
+-- the dummy in the type written in the object
+W6{INTEGER:n} ::= SEQUENCE {
+	t TT{{{ID n TY SEQUENCE { a INTEGER (0..n) }}}} }
+U6 ::= W6{9}
+H6 ::= SEQUENCE { t TT{{ {ID 9 TY SEQUENCE { a INTEGER (0..9) }} }} }
+
+-- the field reads "n" as its named number (X.680 19.12), and asn1c warns that
+-- the dummy reference is not replaced
+NC ::= CLASS { &id INTEGER { n(1) } UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+NT{NC:S} ::= SEQUENCE { id NC.&id({S}), v NC.&T({S}{@id}) }
+W8{INTEGER:n} ::= SEQUENCE { x INTEGER (0..n), t NT{{{ID n TY NULL}}} }
+U8 ::= W8{7}
+H8 ::= SEQUENCE { x INTEGER (0..7), t NT{{ {ID 1 TY NULL} }} }
+
+-- the body of another module, which has an "m" of its own
+U7 ::= VB{m}
+H7 ::= SEQUENCE { t TT{{ {ID 7 TY NULL} | {ID 50 TY BOOLEAN} }} }
+
+END
+
+ModuleDummyInBracedObjectBody
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2809 1 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS TT{} FROM ModuleDummyInBracedObject;
+
+m INTEGER ::= 50
+Unrelated ::= ENUMERATED { n, z }
+
+VB{INTEGER:n} ::= SEQUENCE { t TT{{{ID n TY NULL} | {ID m TY BOOLEAN}}} }
+
+END

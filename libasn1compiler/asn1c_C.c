@@ -73,6 +73,16 @@ static void emit_table_key_function(arg_t *arg, const char *name,
     asn1p_expr_t *objset, ssize_t key_column, asn1p_expr_t *memb);
 static int asn1c_lang_C_type_SEx_OF_def(arg_t *arg, int seq_of);
 static int asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc, const char *column_name);
+static int open_type_raw_default(const asn1p_expr_t *expr);
+static int check_written_default(arg_t *arg, asn1p_expr_t *memb);
+static int written_in_part(const asn1p_expr_t *type);
+#define	DEFAULT_NOT_IN_SET                                                \
+	"The DEFAULT of \"%s\" at line %d does not satisfy its table "     \
+	"constraint: no object of the set gives a type which has this "    \
+	"value (X.682 10.6 a)%s%s"
+static int try_inline_raw_default(arg_t *arg, asn1p_expr_t *expr, int out);
+static int emit_open_type_default(arg_t *arg, asn1p_expr_t *choice,
+                                  const asn1p_ioc_table_t *ioct);
 static int _print_tag(arg_t *arg, struct asn1p_type_tag_s *tag_p);
 static int compute_extensions_start(asn1p_expr_t *expr);
 static int expr_break_recursion(arg_t *arg, asn1p_expr_t *expr);
@@ -2528,7 +2538,11 @@ open_type_alt_seen(const asn1p_expr_t *root, const asn1p_expr_t *e) {
 	size_t k;
 	for(k = 0; k < ot_alt_seen_count; k++) {
 		const struct ot_alt_seen *o = &ot_alt_seen_list[k];
-		if(o->root == root && o->index == e->_type_unique_index
+		/* The instances of a parameterized type share one file, and
+		 * so their names: compare the type, not the instance. */
+		if(o->root->module == root->module
+		   && strcmp(o->root->Identifier, root->Identifier) == 0
+		   && o->index == e->_type_unique_index
 		   && strcmp(o->id, id) == 0)
 			return 1;
 	}
@@ -2847,6 +2861,10 @@ asn1c_lang_C_OpenType(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
                                          column_index, row, row_memb[row]);
     }
     free(row_memb);
+    if(ret == 0 && arg->expr->marker.default_value
+       && arg->expr->marker.default_value->type == ATV_OPEN_TYPE)
+        ret = emit_open_type_default(arg, open_type_choice,
+                                     opt_ioc->ioct);
     asn1c_compound_alts_drop(compound_alts);
     asn1p_expr_free(tmp_arg.expr);
     return ret;
@@ -4007,8 +4025,14 @@ asn1c_lang_C_type_SIMPLE_TYPE(arg_t *arg) {
 					== (EM_DEFAULT & ~EM_INDIRECT)) {
 				const char *t = asn1f_printable_value(
 						expr->marker.default_value);
+				if(open_type_raw_default(expr))
+					t = asn1f_printable_value(expr->marker
+						.default_value->value.open_type.value);
 				OUT("\t/* DEFAULT ");
 				out_comment_text(arg, t ? t : "(null)");
+				if(open_type_raw_default(expr))
+					OUT(": not filled in, NULL if absent. The C value does "
+					    "not tell its type: only DER may leave it out");
 				OUT(" */");
 			} else if((expr->marker.flags & EM_OPTIONAL)
 					== EM_OPTIONAL)
@@ -9017,6 +9041,8 @@ static int xd_fatal;	/* the failure is an error in the DEFAULT, not a limit */
 static int xd_unchecked;
 /* ... and a REAL converted there is kept as a REAL_t (-fwide-types) */
 static int xd_wide_real;
+/* A required component was not given (check_written_default()) */
+static int xd_missing;
 
 static int
 xd_fail(const char *path, const char *fmt, ...) {
@@ -10193,6 +10219,7 @@ xd_seq(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *term, xv_t *v, xd_buf_t *x,
 			/* EM_OPTIONAL is also set for DEFAULT (EM_DEFAULT includes it) */
 			if(!(ext == 1) && (m->marker.flags & EM_OPTIONAL) != EM_OPTIONAL
 			&& !m->marker.default_value) {
+				xd_missing = 1;
 				xd_fail(path, "the required member `%s` is not given", m->Identifier);
 				goto out;
 			}
@@ -11340,6 +11367,16 @@ default_callbacks_check(arg_t *arg, asn1p_expr_t *expr, const char **why, int *f
 	if(!why) why = &dummy;
 	*fatal = 0;
 
+	/* Of an open type: made by the C generator apart from these (see
+	 * emit_open_type_default()), and not by the Go backend yet */
+	if(expr->marker.default_value
+	   && expr->marker.default_value->type == ATV_OPEN_TYPE) {
+		*why = "a DEFAULT \"Type : Value\" of an open type is not "
+		       "supported";
+		*fatal = 0;
+		return 0;
+	}
+
 	/* a CharacterStringList DEFAULT (X.680 41.8) is the quoted string of the same text */
 	if(expr->marker.default_value
 	   && expr->marker.default_value->type == ATV_UNPARSED
@@ -12167,6 +12204,328 @@ try_inline_constructed_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	return 1;
 }
 
+/* A C string literal of the XER document <d>...</d> */
+static void
+emit_default_xml_literal(arg_t *arg, const xd_buf_t *x) {
+	size_t i;
+
+	OUT("\"<d>");
+	for(i = 0; i < x->n; i++) {
+		unsigned char c = (unsigned char)x->b[i];
+		if(c == '"' || c == '\\' || c == '?' || c < 0x20 || c >= 0x7f)
+			OUT("\\%03o", c);
+		else
+			OUT("%c", c);
+	}
+	OUT("</d>\"");
+}
+
+/*
+ * A DEFAULT "Type : Value" of a member with a table constraint: the callbacks
+ * set and compare the alternatives of the open type which are of that type and
+ * permit the value (X.680 25.12). There may be none: in an extensible object
+ * set the value then stays absent; in a closed one it breaks the constraint
+ * (X.682 10.6 a) and is refused.
+ */
+static int
+emit_open_type_default(arg_t *arg, asn1p_expr_t *choice,
+                       const asn1p_ioc_table_t *ioct) {
+	asn1p_expr_t *memb = arg->expr;
+	asn1p_value_t *dv;
+	asn1p_expr_t *type, *alt;
+	int save_target = arg->target->target;
+	struct { unsigned present, flags; xd_buf_t x; } *alts;
+	int n = 0, present = 0, typed = 0, failed = 0, ret = 0, idx, i;
+	char why[512] = "";
+	char pv[160];
+
+	TQ_FOR(alt, &(choice->members), next) typed++;
+	dv = memb->marker.default_value;
+	type = dv->value.open_type.type->value.v_type;
+	alts = calloc(typed ? typed : 1, sizeof(*alts));
+	if(!alts) return -1;
+	typed = 0;
+
+	if(check_written_default(arg, memb)) {
+		free(alts);
+		return -1;
+	}
+
+	TQ_FOR(alt, &(choice->members), next) {
+		asn1p_expr_t tmp = *alt;
+		if(alt->expr_type == A1TC_EXTENSIBLE) continue;
+		present++;
+		if(!asn1c_open_type_is(arg, alt, type)) continue;
+		typed++;
+		tmp.marker.default_value = dv->value.open_type.value;
+		tmp.marker.flags |= EM_DEFAULT & ~EM_INDIRECT;
+		if(xd_default_xml(arg, &tmp, &alts[n].x)) {
+			const asn1p_expr_t *seen[64];
+			alts[n].present = present;
+			if(xd_has_mark(alts[n].x.b, alts[n].x.n)) alts[n].flags |= 1;
+			if(type_contains_time(arg, alt, seen, 0)) alts[n].flags |= 2;
+			n++;
+		} else {
+			free(alts[n].x.b);
+			alts[n].x.b = NULL;
+			alts[n].x.n = alts[n].x.cap = 0;
+			snprintf(why, sizeof(why), "%s", xd_msg);
+			if(!xd_fatal) failed = 1;
+		}
+	}
+
+	default_comment_text(dv->value.open_type.value, pv, sizeof(pv));
+	if(!n && !ioct->extensible && !written_in_part(type)) {
+		if(failed) {
+			FATAL("DEFAULT of member %s at line %d is not supported: %s",
+			      memb->Identifier, memb->_lineno, why);
+		} else {
+			FATAL(DEFAULT_NOT_IN_SET, memb->Identifier, memb->_lineno,
+			      typed ? ": " : "", typed ? why : "");
+		}
+		ret = -1;
+	} else if(failed) {
+		WARNING("DEFAULT of member %s at line %d is not used%s: %s",
+			memb->Identifier, memb->_lineno,
+			n ? " for every object" : "", why);
+	}
+
+	if(ret == 0 && n) {
+		const char *dsc_name;
+		char dsc[320];
+		snprintf(dsc, sizeof(dsc), "asn_DEF_%s_%d", MKID(choice),
+			 choice->_type_unique_index);
+		dsc_name = dsc;
+		memb->_mark |= TM_OPEN_DEFAULT;
+		if(n == 1) memb->_mark |= TM_OPEN_DEFAULT_ONE;
+		idx = asn1c_static_index(arg, memb, "DFL", 0);
+
+		REDIR(OT_STAT_DEFS);
+		if(!choice->_type_referenced)
+			OUT("static ");
+		else
+			OUT("extern ");
+		OUT("asn_TYPE_descriptor_t %s;\n", dsc_name);
+		OUT("/* DEFAULT %s */\n", pv);
+		OUT("static const asn_open_type_default_t asn_DFL_%d_alts[] = {\n",
+		    idx);
+		for(i = 0; i < n; i++) {
+			OUT("\t{ %u, %u, ", alts[i].present, alts[i].flags);
+			emit_default_xml_literal(arg, &alts[i].x);
+			OUT(" },\n");
+		}
+		OUT("};\n");
+		OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n", idx);
+		OUT("\treturn OPEN_TYPE_default_cmp(&%s, sptr,\n", dsc_name);
+		OUT("\t\tasn_DFL_%d_alts, %d);\n", idx, n);
+		OUT("}\n");
+		OUT("static int asn_DFL_%d_set(void **sptr) {\n", idx);
+		OUT("\treturn OPEN_TYPE_default_set(&%s, sptr,\n", dsc_name);
+		OUT("\t\tasn_DFL_%d_alts, %d);\n", idx, n);
+		OUT("}\n");
+		REDIR(save_target);
+	}
+
+	for(i = 0; i < n; i++) free(alts[i].x.b);
+	free(alts);
+	return ret;
+}
+
+/*
+ * A DEFAULT "Type : Value" of an open type which no component relation selects
+ * a type for: the member holds the bytes of some type.
+ */
+static int
+open_type_raw_default(const asn1p_expr_t *expr) {
+	const asn1p_constraint_t *crc;
+
+	if(!expr->marker.default_value
+	   || expr->marker.default_value->type != ATV_OPEN_TYPE)
+		return 0;
+	crc = asn1p_get_component_relation_constraint(
+		expr->combined_constraints);
+	return !crc || crc->el_count <= 1;
+}
+
+/* COMPONENTS OF in a type written in a value is not expanded: nothing can be
+ * told of such a type */
+static int
+written_in_part(const asn1p_expr_t *type) {
+	const asn1p_expr_t *m;
+
+	TQ_FOR(m, &(type->members), next) {
+		if(m->expr_type == A1TC_COMPONENTS_OF || written_in_part(m))
+			return 1;
+	}
+	return 0;
+}
+
+/* The value of a DEFAULT "Type : Value" shall be a value of the type written
+ * with it (X.681 14.8). -1 where it is not; what cannot be told is accepted. */
+static int
+check_written_default(arg_t *arg, asn1p_expr_t *memb) {
+	const asn1p_value_t *dv = memb->marker.default_value;
+	asn1p_expr_t *type = dv->value.open_type.type->value.v_type;
+	asn1p_expr_t tmp = *type;
+	xd_buf_t x = { NULL, 0, 0 };
+	int ret = 0;
+
+	tmp.marker.default_value = dv->value.open_type.value;
+	tmp.marker.flags |= EM_DEFAULT & ~EM_INDIRECT;
+	if(!tmp.Identifier) tmp.Identifier = memb->Identifier;
+	/* a type written in place is of the module of the member */
+	if(!tmp.module) tmp.module = memb->module;
+	xd_missing = 0;
+	if(written_in_part(type)) return 0;
+	if(!xd_default_xml(arg, &tmp, &x) && (xd_fatal || xd_missing)) {
+		FATAL("DEFAULT of member %s at line %d: %s", memb->Identifier,
+		      memb->_lineno, xd_msg);
+		ret = -1;
+	}
+	free(x.b);
+	return ret;
+}
+
+/*
+ * X.682 10.6 a) for CL.&T ({S}) without a component relation: 0 where the
+ * closed set S gives no type which has the DEFAULT, else (also where this
+ * cannot be told) 1.
+ */
+static int
+raw_default_permitted(arg_t *arg, asn1p_expr_t *memb) {
+	const asn1p_value_t *dv = memb->marker.default_value;
+	asn1p_expr_t *type = dv->value.open_type.type->value.v_type;
+	const asn1p_constraint_t *crc;
+	const asn1p_ref_t *ref;
+	const asn1p_ioc_table_t *ioct;
+	asn1p_expr_t *objset;
+	const char *field;
+	size_t row, col;
+
+	crc = asn1p_get_component_relation_constraint(memb->constraints);
+	if(!crc || crc->el_count < 1 || !crc->elements[0]
+	   || crc->elements[0]->type != ACT_EL_VALUE
+	   || !crc->elements[0]->value
+	   || crc->elements[0]->value->type != ATV_REFERENCED)
+		return 1;
+	if(!memb->reference || memb->reference->comp_count != 2
+	   || memb->reference->components[1].lex_type != RLT_AmpUppercase)
+		return 1;
+	field = memb->reference->components[1].name;
+	ref = crc->elements[0]->value->value.reference;
+	objset = WITH_MODULE_NAMESPACE(
+		arg->expr->module, expr_ns,
+		asn1f_lookup_symbol_ex(arg->asn, expr_ns, arg->expr, ref));
+	if(!objset || !objset->ioc_table) return 1;
+	ioct = objset->ioc_table;
+	if(ioct->extensible || written_in_part(type)) return 1;
+
+	for(row = 0; row < ioct->rows; row++) {
+		for(col = 0; col < ioct->row[row]->columns; col++) {
+			const struct asn1p_ioc_cell_s *cell =
+				&ioct->row[row]->column[col];
+			asn1p_expr_t tmp;
+			xd_buf_t x = { NULL, 0, 0 };
+			int ok;
+
+			if(!cell->field->Identifier
+			   || strcmp(cell->field->Identifier, field)
+			   || !cell->value
+			   || !asn1c_open_type_is(arg, cell->value, type))
+				continue;
+			/* the type of the row may be subtyped (X.680 51.1) */
+			tmp = *cell->value;
+			tmp.marker.default_value = dv->value.open_type.value;
+			tmp.marker.flags |= EM_DEFAULT & ~EM_INDIRECT;
+			if(!tmp.Identifier) tmp.Identifier = memb->Identifier;
+			if(!tmp.module) tmp.module = memb->module;
+			ok = xd_default_xml(arg, &tmp, &x) || !xd_fatal;
+			free(x.b);
+			if(ok) return 1;
+		}
+	}
+	return 0;
+}
+
+/*
+ * Its bytes prove that they are the value of the DEFAULT only in DER, for a
+ * built-in type with a universal tag of its own: there DER leaves the value
+ * out (X.690 11.5). All else is written as it is, and nothing is filled in.
+ */
+static int
+try_inline_raw_default(arg_t *arg, asn1p_expr_t *expr, int out) {
+	const asn1p_value_t *dv = expr->marker.default_value;
+	asn1p_expr_t *type = dv->value.open_type.type->value.v_type;
+	asn1p_expr_t tmp = *type;
+	int save_target = arg->target->target;
+	xd_buf_t x = { NULL, 0, 0 };
+	char name[64], pv[160];
+	const char *s;
+	size_t i;
+	asn1p_expr_type_e etype;
+	int idx;
+
+	if(out) {
+		if(check_written_default(arg, expr)) return -1;
+		if(!raw_default_permitted(arg, expr)) {
+			FATAL(DEFAULT_NOT_IN_SET, expr->Identifier, expr->_lineno,
+			      "", "");
+			return -1;
+		}
+	}
+	etype = asn1c_open_type_builtin(arg, type);
+	s = etype ? ASN_EXPR_TYPE2STR(etype) : NULL;
+	if(!s) return 0;
+	for(i = 0; s[i] && i + 1 < sizeof(name); i++)
+		name[i] = (s[i] == ' ' || s[i] == '-') ? '_' : s[i];
+	name[i] = '\0';
+
+	tmp.marker.default_value = dv->value.open_type.value;
+	tmp.marker.flags |= EM_DEFAULT & ~EM_INDIRECT;
+	if(!tmp.Identifier) tmp.Identifier = expr->Identifier;
+	if(!xd_default_xml(arg, &tmp, &x)) {
+		free(x.b);
+		if(!out) return 0;
+		if(xd_fatal) {
+			FATAL("DEFAULT of member %s: %s", expr->Identifier, xd_msg);
+			return -1;
+		}
+		WARNING("DEFAULT of member %s at line %d is not used: %s",
+			expr->Identifier, expr->_lineno, xd_msg);
+		return 0;
+	}
+	default_comment_text(dv->value.open_type.value, pv, sizeof(pv));
+	idx = asn1c_static_index(arg, expr, "DFL", 0);
+	if(!out) {
+		if(C99_MODE) OUT(".default_value_cmp = ");
+		OUT("&asn_DFL_%d_cmp,\t/* Compare DEFAULT %s */\n", idx, pv);
+		if(C99_MODE) OUT(".default_value_set = ");
+		OUT("0,\t/* not filled in */\n");
+		free(x.b);
+		return 1;
+	}
+	GEN_INCLUDE_STD("OPEN_TYPE_raw");
+	/* GEN_INCLUDE_STD() takes a literal; OUT() keeps the line once */
+	{
+		char buf[80];
+		const char *inc = buf;
+		snprintf(buf, sizeof(buf), arg->flags & A1C_INCLUDES_QUOTED
+			 ? "\"%s.h\"" : "<%s.h>", name);
+		GEN_INCLUDE(inc);
+	}
+	REDIR(OT_STAT_DEFS);
+	OUT("static int asn_DFL_%d_cmp(const void *sptr) {\n", idx);
+	OUT("\t/* DEFAULT %s */\n", pv);
+	OUT("\treturn OPEN_TYPE_raw_default_cmp(&asn_DEF_%s,\n", name);
+	OUT("\t\t");
+	emit_default_xml_literal(arg, &x);
+	OUT(", sptr);\n");
+	OUT("}\n");
+	REDIR(save_target);
+	free(x.b);
+	return 1;
+}
+
 /*
  * Emit `static const uint8_t defv[] = { ... };` holding the minimal
  * two's-complement big-endian representation of v (X.690 8.3.2).
@@ -12227,6 +12586,25 @@ try_inline_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 	int dfl_unsigned = 0;
 	const char *why = NULL;
 	int fatal = 0;
+
+	/* Made with the alternatives of the open type, see
+	 * emit_open_type_default() */
+	if(expr->_mark & TM_OPEN_DEFAULT) {
+		if(!out) {
+			char pv[160];
+			default_comment_text(
+				expr->marker.default_value->value.open_type.value,
+				pv, sizeof(pv));
+			default_callbacks_ref(arg, expr, pv);
+		}
+		return 1;
+	}
+
+	if(expr->marker.default_value
+	   && expr->marker.default_value->type == ATV_OPEN_TYPE)
+		return open_type_raw_default(expr)
+			       ? try_inline_raw_default(arg, expr, out)
+			       : 0;
 
 	if(!default_callbacks_check(arg, expr, &why, &fatal)) {
 		/* A DEFAULT that is wrong (a BMPString / UniversalString
@@ -13673,6 +14051,24 @@ selector_key(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *parent_expr,
             if(nwarned < sizeof(warned) / sizeof(warned[0]))
                 warned[nwarned++] = expr;
             WARNING("%s at line %d", at_msg, parent_expr->_lineno);
+        }
+    }
+    /*
+     * The encoders leave a DEFAULT out where the relation selects its type:
+     * they give a type the structure holding it only from a SEQUENCE.
+     */
+    if((expr->_mark & TM_OPEN_DEFAULT) && at_res.target) {
+        for(size_t j = at_res.first; j < at_res.nlinks; j++) {
+            asn1p_expr_t *holder =
+                j + 1 < at_res.nlinks ? at_res.links[j + 1] : at_res.target;
+            asn1p_expr_t *type = asn1c_selector_container(arg, holder);
+            if(type && type->expr_type == ASN_CONSTR_SEQUENCE) continue;
+            FATAL("DEFAULT of member %s at line %d: asn1c does not support "
+                  "it where the component relation \"%s\" refers out of its "
+                  "type through a SET, CHOICE, SEQUENCE OF or SET OF (a "
+                  "limit of asn1c, not an error of the module)",
+                  expr->Identifier, expr->_lineno, at);
+            return -1;
         }
     }
     asn1p_expr_t *constraining_memb = NULL;
@@ -17437,6 +17833,31 @@ mark_optional_additions(asn1p_expr_t *type) {
 	}
 }
 
+static const asn1p_expr_t *
+first_component(const asn1p_expr_t *expr) {
+	const asn1p_expr_t *m;
+
+	TQ_FOR(m, &(expr->members), next)
+		if(m->expr_type != A1TC_EXTENSIBLE) return m;
+	return NULL;
+}
+
+/* Whether an open type of the SEQUENCE or SET expr, or of one written in it
+ * (a [[ ]] group too), has a DEFAULT which decoders fill in */
+static int
+has_open_default(const asn1p_expr_t *expr) {
+	const asn1p_expr_t *m;
+
+	TQ_FOR(m, &(expr->members), next) {
+		if(m->_mark & TM_OPEN_DEFAULT) return 1;
+		if((m->expr_type == ASN_CONSTR_SEQUENCE
+		    || m->expr_type == ASN_CONSTR_SET)
+		   && has_open_default(m))
+			return 1;
+	}
+	return 0;
+}
+
 static int
 emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target;
@@ -17529,6 +17950,12 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
             if(expr_is_late_link(arg, expr)) OUT("ATF_OUTER_LATE | ");
         }
     }
+	/* the first member says whether there is anything to fill in */
+	if((arg->expr->expr_type == ASN_CONSTR_SEQUENCE
+	    || arg->expr->expr_type == ASN_CONSTR_SET)
+	   && expr == first_component(arg->expr)
+	   && has_open_default(arg->expr))
+		OUT("ATF_OPEN_DEFAULTS | ");
     if(is_open_type(arg, expr, opt_ioc)) {
         OUT("ATF_OPEN_TYPE | ");
     } else if(outmost_tag && outmost_tag->tag_value == -1) {

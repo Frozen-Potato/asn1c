@@ -103,7 +103,13 @@ asn1f_value_resolve(arg_t *arg, asn1p_expr_t *expr, const enum asn1p_constraint_
 	 * 4. Check compatibility between the type of the current expression
 	 * and the type of the discovered value.
 	 */
-	if(opt_constr_type)
+	/* A value "Type : Value" of an open type is a value of every open type,
+	 * whatever class field it was defined for (X.681 14.2, 14.6) */
+	if(value_expr->value && value_expr->value->type == ATV_OPEN_TYPE
+	   && type_expr->expr_type == ASN_TYPE_ANY
+	   && val_type_expr->expr_type == ASN_TYPE_ANY)
+		ret = 0;
+	else if(opt_constr_type)
 		ret = asn1constraint_compatible(val_type_expr->expr_type,
 			*opt_constr_type, 0 /* must not matter here */);
 	else

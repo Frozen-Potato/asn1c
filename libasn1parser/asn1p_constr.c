@@ -12,6 +12,7 @@ asn1p_constraint_set_source(asn1p_constraint_t *ct,
     if(ct) {
         ct->module = module;
         ct->_lineno = lineno;
+        asn1p_value_set_source(ct->exception,module,lineno);
         asn1p_value_set_source(ct->containedSubtype,module,lineno);
         asn1p_value_set_source(ct->value,module,lineno);
         asn1p_value_set_source(ct->encoding,module,lineno);
@@ -93,6 +94,7 @@ void
 asn1p_constraint_free(asn1p_constraint_t *ct) {
 	if(ct) {
 
+		asn1p_value_free(ct->exception);
 		asn1p_value_free(ct->containedSubtype);
 		asn1p_value_free(ct->value);
 		asn1p_value_free(ct->encoding);
@@ -140,6 +142,7 @@ asn1p_constraint_clone_with_resolver(asn1p_constraint_t *src,
 		clone->_table_values = src->_table_values;
 		clone->_written_subtype = src->_written_subtype;
 		clone->_evaluated = src->_evaluated;
+		CLONE(exception,	asn1p_value_clone_with_resolver);
 		CLONE(written,		asn1p_value_clone_with_resolver);
 		CLONE(containedSubtype,	asn1p_value_clone_with_resolver);
 		CLONE(value,		asn1p_value_clone_with_resolver);

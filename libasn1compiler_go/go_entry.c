@@ -1703,6 +1703,23 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                     free(prefix_acc); prefix_acc = np;
                 }
                 char *arm = go_conv_member_from_pub(go_own, mem, "dfin.", prefix_acc);
+                if(df->open_type) {
+                    /* the C union and its PR names carry the member's
+                     * name, its Flat node is "value" whatever that is */
+                    char *base = go_conv_c_base(go_own);
+                    char *was = go_cfmt("%s__value_PR_", base);
+                    char *is = go_cfmt("%s__%s_PR_", base, df->member_tok);
+                    char *p, *from = arm;
+                    while(strcmp(was, is) && (p = strstr(from, was))) {
+                        size_t at = (size_t)(p - arm);
+                        char *next = go_cfmt("%.*s%s%s", (int)at, arm, is,
+                                             p + strlen(was));
+                        free(arm);
+                        arm = next;
+                        from = arm + at + strlen(is);
+                    }
+                    free(base); free(was); free(is);
+                }
                 { char *_cf = go_cfmt(
                     "static int\n"
                     "asn1cgo_dflt_%s_conv(asn1cgo_arena *ar, void *p, %s *out, asn1cgo_err *err) {\n"

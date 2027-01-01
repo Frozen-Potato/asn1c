@@ -1,6 +1,5 @@
 
--- SE: a DEFAULT written as Type : Value is not supported (X.680 25.12); it
--- was a syntax error
+-- OK: a DEFAULT written as Type : Value (X.680 25.12)
 
 ModuleOpenTypeValue2603
 	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)

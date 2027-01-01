@@ -277,6 +277,7 @@ SEQUENCE__has_open(const asn_TYPE_descriptor_t *td) {
     do {                                                                 \
         if(SEQUENCE__decode_pending(opt_codec_ctx, td, st, pend, npend)) \
             RETURN(RC_FAIL);                                             \
+        if(SEQUENCE_FILL_OPEN(td, st)) RETURN(RC_FAIL);         \
         RETURN(RC_OK);                                                   \
     } while(0)
 
@@ -376,7 +377,8 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                     ASN_DEBUG("Presence map ended prematurely: %d", present);
                     RETURN(RC_FAIL);
                 } else if(present == 0) {
-                    if(elm->default_value_set) {
+                    if(elm->default_value_set
+                       && !(elm->flags & ATF_OPEN_TYPE)) {
                         /* Fill-in DEFAULT */
                         void *tmp;
                         if(elm->default_value_set(
@@ -499,7 +501,9 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                     asn_TYPE_member_t *elm = &td->elements[edx];
                     void **memb_ptr2;
 
-                    if(!elm->default_value_set) continue;
+                    if(!elm->default_value_set
+                       || (elm->flags & ATF_OPEN_TYPE))
+                        continue;
                     if(!(elm->flags & ATF_POINTER)) continue;
                     memb_ptr2 = (void **)((char *)st + elm->memb_offset);
                     if(*memb_ptr2) continue;
@@ -576,7 +580,7 @@ SEQUENCE__decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                 /* Fall through */
             case 0:
                 /* Fill-in DEFAULT */
-                if(elm->default_value_set
+                if(elm->default_value_set && !(elm->flags & ATF_OPEN_TYPE)
                    && elm->default_value_set(memb_ptr2)) {
                     RETURN(RC_FAIL);
                 }
@@ -769,7 +773,7 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
                 asn_TYPE_member_t *elm = &td->elements[edx];
                 const void *memb_ptr = element_ptr(sptr, elm);
                 if(memb_ptr) {
-                    if(SEQUENCE_member_is_default(elm, memb_ptr)) {
+                    if(SEQUENCE_member_is_default(td, sptr, elm, memb_ptr)) {
                         /* Do not encode default values in extensions */
                     } else {
                         has_extensions = 1;
@@ -795,8 +799,8 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
                 if(elm->optional) {
                     const void *memb_ptr = element_ptr(sptr, elm);
                     uint32_t has_component = memb_ptr != NULL;
-                    if(has_component && elm->default_value_cmp
-                       && elm->default_value_cmp(memb_ptr) == 0) {
+                    if(has_component
+                       && SEQUENCE_IS_DEFAULT(td, sptr, elm, memb_ptr)) {
                         has_component = 0;
                     }
                     ret = asn_put_few_bits(&preamble, has_component, 1);
@@ -825,8 +829,7 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
 
         memb_ptr = element_ptr(sptr, elm);
         if(memb_ptr) {
-            if(elm->default_value_cmp
-               && elm->default_value_cmp(memb_ptr) == 0) {
+            if(SEQUENCE_IS_DEFAULT(td, sptr, elm, memb_ptr)) {
                 /* Skip default values in encoding */
                 continue;
             }
@@ -839,9 +842,16 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
             ASN_DEBUG("OER encoder is not defined for type %s", elm->type->name);
             ASN__ENCODE_FAILED;
         }
-        er = elm->type->op->oer_encoder(
-            elm->type, elm->encoding_constraints.oer_constraints, memb_ptr, cb,
-            app_key);
+        {
+            void *copy;
+            const void *memb =
+                SEQUENCE_ENCODED(elm, memb_ptr, sptr, &copy);
+            if(!memb) ASN__ENCODE_FAILED;
+            er = elm->type->op->oer_encoder(
+                elm->type, elm->encoding_constraints.oer_constraints, memb, cb,
+                app_key);
+            if(copy) FREEMEM(copy);
+        }
         if(er.encoded == -1) {
             ASN_DEBUG("... while encoding %s member \"%s\"\n", td->name,
                       elm->name);
@@ -883,7 +893,7 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
         for(edx = specs->first_extension; edx < td->elements_count; edx++) {
             asn_TYPE_member_t *elm = &td->elements[edx];
             const void *memb_ptr = element_ptr(sptr, elm);
-            if(memb_ptr && SEQUENCE_member_is_default(elm, memb_ptr)) {
+            if(memb_ptr && SEQUENCE_member_is_default(td, sptr, elm, memb_ptr)) {
                 memb_ptr = 0;   /* Do not encode default value. */
             }
             ret |= asn_put_few_bits(&extadds, memb_ptr ? 1 : 0, 1);
@@ -899,12 +909,16 @@ SEQUENCE_encode_oer(const asn_TYPE_descriptor_t *td,
             const void *memb_ptr = element_ptr(sptr, elm);
 
             if(memb_ptr) {
-                if(SEQUENCE_member_is_default(elm, memb_ptr)) {
+                if(SEQUENCE_member_is_default(td, sptr, elm, memb_ptr)) {
                     /* Do not encode default value. */
                 } else {
-                    ssize_t wrote = oer_open_type_put(
+                    void *copy;
+                    const void *memb =
+                        SEQUENCE_ENCODED(elm, memb_ptr, sptr, &copy);
+                    ssize_t wrote = memb ? oer_open_type_put(
                         elm->type, elm->encoding_constraints.oer_constraints,
-                        memb_ptr, cb, app_key);
+                        memb, cb, app_key) : -1;
+                    if(copy) FREEMEM(copy);
                     if(wrote == -1) {
                         ASN__ENCODE_FAILED;
                     }

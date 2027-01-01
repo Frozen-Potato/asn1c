@@ -77,7 +77,7 @@ SET__jer_members(const asn_TYPE_descriptor_t *td, const void *sptr,
         }
 
         /* Eliminate default values */
-        if(elm->default_value_cmp && elm->default_value_cmp(memb_ptr) == 0)
+        if(SEQUENCE_IS_DEFAULT(td, sptr, elm, memb_ptr))
             continue;
 
         if(*any) ASN__CALLBACK(",", 1);
@@ -205,7 +205,8 @@ SET__jer_fill_default(void *sptr, const asn_TYPE_member_t *elm) {
     void *memb_ptr;
     void **memb_ptr2;
 
-    if(!elm->default_value_set) return 0;
+    /* Open types are filled when the object is complete */
+    if(!elm->default_value_set || (elm->flags & ATF_OPEN_TYPE)) return 0;
     if(elm->flags & ATF_POINTER) {
         memb_ptr2 = (void **)((char *)sptr + elm->memb_offset);
         if(*memb_ptr2) return 0;
@@ -403,6 +404,8 @@ SET_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
             if(SET__jer_fill_default(st, elm)) goto fail;
         }
     }
+
+    if(SEQUENCE_FILL_OPEN(td, st)) goto fail;
 
     FREEMEM(seen);
     rval.code = RC_OK;

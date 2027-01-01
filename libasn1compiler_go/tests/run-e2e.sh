@@ -2216,6 +2216,44 @@ run_flat_names() {
     ) || { echo "run-e2e: 797-flat-names: go test failed" >&2; return 1; }
 }
 
+# Row 957: a DEFAULT of an open type; nil and its value are the same where the
+# identifier selects its type.
+run_open_default() {
+    echo "== run-e2e: 2800-open-default =="
+    work="$tmp/opendefault"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+            -gen-JER -pdu=auto -D "$work/c" -Fgo="$work/go" 2800-open-default.asn \
+            ../../../tests/tests-asn1c-compiler/2790-open-type-default-OK.asn1
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2800-open-default: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2800_open_default_test.go" "$work/go/"
+    # two rows permit the DEFAULT of T (module 2790): no Default func there
+    if grep -q '^func TValueDefault' "$work/go/moduleopentypedefault/glue.go"; then
+        echo "run-e2e: 2800-open-default: TValueDefault where two alternatives fit" >&2
+        return 1
+    fi
+    (
+        cd "$work/c" || exit 1
+        # shellcheck disable=SC2046
+        ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION -DASN_DISABLE_OER_SUPPORT -DASN_ENABLE_JER_SUPPORT -I. -o "$work/converter$exe" \
+            $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
+    ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: 2800-open-default: converter build failed" >&2; return 1; }
+    (
+        cd "$work/go" || exit 1
+        export ASN1CGO_C_CONVERTER="$(nat "$work/converter$exe")" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 2800-open-default: go test failed" >&2; return 1; }
+}
+
 # Row 874: a REAL held as a float in the object set tables.
 run_float_table() {
     echo "== run-e2e: 2740-float-table =="
@@ -2496,6 +2534,7 @@ run_xsize
 run_dopen
 run_no_compound
 run_flat_names
+run_open_default
 run_open_instance
 run_further_set
 run_float_table

@@ -251,6 +251,7 @@ int go_entry_set_dirs(const char *skeletons_dir, const char *destdir);
  * descriptor member names from the root's descriptor down to the member;
  * gopath the Go fields from the root's Go struct down to the member. */
 struct go_dflt_fn {
+    int open_type;        /* the DEFAULT of an open type: nil stands for it   */
     char *cname;          /* C helper suffix: asn1cgo_dflt_<cname>          */
     char *root_cid;       /* flat cid of the node the Go reader starts at   */
     char *start_cid;      /* flat cid of the top-level type (descriptor)    */

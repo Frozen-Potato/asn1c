@@ -173,6 +173,28 @@ OPEN_TYPE_raw_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
 }
 
 int
+OPEN_TYPE_raw_default_cmp(const asn_TYPE_descriptor_t *td, const char *xml,
+                          const void *sptr) {
+	const OPEN_TYPE_raw_t *st = (const OPEN_TYPE_raw_t *)sptr;
+	void *value = 0;
+	void *dflt = 0;
+	asn_dec_rval_t rv;
+	int ret = 1;
+
+	if(!st || st->codec != OPEN_TYPE_RAW_BER) return 1;
+	rv = asn_decode(0, ATS_BER, td, &value, st->raw.buf, st->raw.size);
+	if(rv.code == RC_OK && rv.consumed == (size_t)st->raw.size) {
+		asn_codec_ctx_t ctx;
+		memset(&ctx, 0, sizeof(ctx));
+		rv = td->op->xer_decoder(&ctx, td, &dflt, "d", xml, strlen(xml));
+		if(rv.code == RC_OK) ret = asn_default_cmp(td, value, dflt);
+	}
+	ASN_STRUCT_FREE(*td, value);
+	ASN_STRUCT_FREE(*td, dflt);
+	return ret;
+}
+
+int
 OPEN_TYPE_raw_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
                          asn_app_constraint_failed_f *ctfailcb,
                          void *app_key) {

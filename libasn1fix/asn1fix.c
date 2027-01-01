@@ -1173,6 +1173,12 @@ asn1f_fix_module__phase_2(arg_t *arg) {
 		RET2RVAL(ret, rvalue);
 
 		/*
+		 * Exception specifications (X.680 53.4).
+		 */
+		ret = asn1f_recurse_expr(arg, asn1f_check_exceptions);
+		RET2RVAL(ret, rvalue);
+
+		/*
 		 * Check semantic validity of constraints.
 		 */
 		ret = asn1f_recurse_expr(arg, asn1f_check_constraints);
@@ -3207,14 +3213,6 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		return 0;
 	etype = top_parent->expr_type;
 	if(dv->type == ATV_OPEN_TYPE) {
-		if(!is_val && !param_of) {
-			/* DER leaves such a value out (X.690 11.5): not done */
-			FATAL("The DEFAULT of \"%s\" at line %d is a value "
-			      "written as Type : Value, which is not supported",
-			      expr->Identifier ? expr->Identifier : "?",
-			      expr->_lineno);
-			return -1;
-		}
 		/* OpenTypeFieldVal (X.681 14.6) is the notation of a type field
 		 * only; the terminal type of such a field is ANY */
 		if(etype == ASN_TYPE_ANY || etype == A1TC_CLASSFIELD_TFS)
@@ -3226,6 +3224,18 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 		      expr->Identifier ? expr->Identifier : "?", expr->_lineno,
 		      ASN_EXPR_TYPE2STR(etype) ? ASN_EXPR_TYPE2STR(etype)
 					       : "own");
+		return -1;
+	}
+	/* A value of an open type is written as Type : Value (X.681 14.8).
+	 * A name which is left unresolved is not judged. */
+	if(!is_val && !param_of && dv->type != ATV_REFERENCED
+	   && etype == ASN_TYPE_ANY && expr->expr_type != ASN_TYPE_ANY) {
+		FATAL("The DEFAULT %s of \"%s\" at line %d is not a value of "
+		      "an open type: it is written as Type : Value "
+		      "(X.681 14.8)",
+		      asn1f_printable_value(dv),
+		      expr->Identifier ? expr->Identifier : "?",
+		      expr->_lineno);
 		return -1;
 	}
 	if(etype == ASN_BASIC_REAL && dv->type == ATV_UNPARSED

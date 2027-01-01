@@ -1,5 +1,5 @@
 
--- SE: a DEFAULT written as Type : Value is not supported
+-- OK: a DEFAULT given by the name of a value Type : Value
 
 -- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
 -- .spelio.software.asn1c.test (9363.1.5.1)

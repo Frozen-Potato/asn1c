@@ -1,0 +1,73 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2806: a dummy reference of a parameterized type as an
+-- actual parameter of a parameterized object which is written in braces in
+-- its body (X.683 8.4, 9.5 to 9.8)
+
+ModuleDummyInObjectActual
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2806 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS VB{} FROM ModuleDummyInObjectActualBody;
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+
+po{INTEGER:n} CL ::= { ID n TY INTEGER }
+pb{INTEGER:n} CL ::= { ID n TY BOOLEAN }
+pt{T} CL ::= { ID 5 TY T }
+pc{CL:o} CL ::= { ID o.&id TY o.&T }
+ps{CL:Z} CL ::= { ID 1 TY CL.&id({Z}) }
+pq{CL:Z} CL ::= { ID 1 TY CL.&id({Z}) }
+o1 CL ::= { ID 2 TY NULL }
+m INTEGER ::= 7
+
+TT{CL:S} ::= SEQUENCE { id CL.&id({S}), v CL.&T({S}{@id}) }
+
+-- a dummy value, with two different actuals
+W{INTEGER:n} ::= SEQUENCE { t TT{{po{n}}} }
+U1 ::= W{3}
+H1 ::= SEQUENCE { t TT{{ {ID 3 TY INTEGER} }} }
+U2 ::= W{4}
+H2 ::= SEQUENCE { t TT{{ {ID 4 TY INTEGER} }} }
+
+-- passed on twice, the actual a value reference
+X{INTEGER:k} ::= SEQUENCE { w W{k} }
+U3 ::= X{m}
+H3 ::= SEQUENCE { w SEQUENCE { t TT{{ {ID 7 TY INTEGER} }} } }
+
+-- a type, an object, sets and a value in a union, and after the marker
+Y{T, CL:o, CL:S, INTEGER:n} ::= SEQUENCE {
+	t TT{{pt{T} | pc{o}, ..., po{n}}},
+	u TT{{po{n} | {ID 9 TY NULL} | pb{8}}},
+	v TT{{ps{{o}}}},
+	w TT{{pq{{S}}}} }
+U4 ::= Y{BOOLEAN, o1, {o1}, 6}
+H4 ::= SEQUENCE {
+	t TT{{ {ID 5 TY BOOLEAN} | o1,
+		..., {ID 6 TY INTEGER} }},
+	u TT{{ {ID 6 TY INTEGER} | {ID 9 TY NULL} | {ID 8 TY BOOLEAN} }},
+	v TT{{ {ID 1 TY CL.&id({o1})} }},
+	w TT{{ {ID 1 TY CL.&id({o1})} }} }
+
+-- the body of another module, which has an "m" of its own
+U5 ::= VB{m}
+H5 ::= SEQUENCE { t TT{{ {ID 7 TY INTEGER} | {ID 50 TY BOOLEAN} }} }
+
+END
+
+ModuleDummyInObjectActualBody
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2806 1 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS TT{}, po{}, pb{} FROM ModuleDummyInObjectActual;
+
+m INTEGER ::= 50
+
+VB{INTEGER:n} ::= SEQUENCE { t TT{{po{n} | pb{m}}} }
+
+END

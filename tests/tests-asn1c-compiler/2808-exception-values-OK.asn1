@@ -1,0 +1,113 @@
+
+-- OK: Everything is fine
+
+-- isse.sf.net test 2808: exception specifications whose values are those of
+-- their types (X.680 19.12, 53.4)
+
+ModuleExceptionValues
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2808 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IMPORTS T, Ec, Ix, V{}, om FROM ModuleExceptionValuesOther;
+a BOOLEAN ::= TRUE
+x BOOLEAN ::= TRUE
+Loc ::= INTEGER { b(1), x(2) }
+b BOOLEAN ::= TRUE
+n INTEGER ::= 3
+r REAL ::= 1.5
+ob OBJECT IDENTIFIER ::= { 1 2 3 }
+so SEQUENCE OF INTEGER ::= { 1, 2 }
+A1 ::= INTEGER (0..5, ... ! INTEGER {a(1)} : a)
+A2 ::= INTEGER (0..5, ... ! Ec : a)
+A3 ::= INTEGER (0..5, ... ! Ec : x)
+A4 ::= INTEGER (0..5, ... ! Loc : b)
+A5 ::= INTEGER (0..5, ... ! T : a)
+A6 ::= INTEGER (0..5, ... ! Ix : n)
+B1 ::= INTEGER (0..5, ... ! REAL : 3.5)
+B2 ::= INTEGER (0..5, ... ! REAL : { mantissa 1, base 2, exponent 3 })
+B3 ::= INTEGER (0..5, ... ! REAL : PLUS-INFINITY)
+B4 ::= INTEGER (0..5, ... ! REAL : 0)
+B5 ::= INTEGER (0..5, ... ! REAL : r)
+B6 ::= INTEGER (0..5, ... ! BIT STRING : 'AF'H)
+B7 ::= INTEGER (0..5, ... ! BIT STRING : '0101'B)
+B8 ::= INTEGER (0..5, ... ! BIT STRING { f(0), g(1) } : { f, g })
+B9 ::= INTEGER (0..5, ... ! OCTET STRING : '00FF'H)
+B10 ::= INTEGER (0..5, ... ! NULL : NULL)
+B11 ::= INTEGER (0..5, ... ! OBJECT IDENTIFIER : { iso member-body(2) 840 })
+B12 ::= INTEGER (0..5, ... ! OBJECT IDENTIFIER : ob)
+B13 ::= INTEGER (0..5, ... ! RELATIVE-OID : { 1 2 })
+B14 ::= INTEGER (0..5, ... ! SEQUENCE { p INTEGER, q BOOLEAN OPTIONAL } : { p 1, q TRUE })
+B15 ::= INTEGER (0..5, ... ! SEQUENCE OF INTEGER : { 1, 2, 3 })
+B16 ::= INTEGER (0..5, ... ! SEQUENCE OF INTEGER : so)
+B17 ::= INTEGER (0..5, ... ! SET OF BOOLEAN : { TRUE })
+B18 ::= INTEGER (0..5, ... ! SET { p INTEGER } : { p 1 })
+B19 ::= INTEGER (0..5, ... ! CHOICE { c INTEGER, d BOOLEAN } : c : 1)
+B20 ::= INTEGER (0..5, ... ! ENUMERATED { u, w } : w)
+B21 ::= INTEGER (0..5, ... ! UTF8String : "abc")
+B22 ::= INTEGER (0..5, ... ! IA5String : { "ab", {0, 9} })
+B23 ::= INTEGER (0..5, ... ! UTF8String : { 0, 0, 0, 65 })
+B24 ::= INTEGER (0..5, ... ! BMPString : "x")
+B25 ::= INTEGER (0..5, ... ! UTCTime : "9901011200Z")
+B26 ::= INTEGER (0..5, ... ! GeneralizedTime : "19990101120000Z")
+B27 ::= INTEGER (0..5, ... ! DATE : "1999-01-01")
+B28 ::= INTEGER (0..5, ... ! TIME : "12:00")
+B29 ::= INTEGER (0..5, ... ! DURATION : "PT1H")
+B30 ::= INTEGER (0..5, ... ! -3)
+B31 ::= INTEGER (0..5, ... ! ModuleExceptionValuesOther.om)
+B32 ::= INTEGER (0..5, ... ! ObjectDescriptor : "d")
+B33 ::= INTEGER (0..5, ... ! EXTERNAL : { identification syntax : { 1 2 }, data-value '00'H })
+B34 ::= INTEGER (0..5, ... ! INTEGER : -3)
+B35 ::= INTEGER (0..5, ... ! Ch : c : 1)
+Ch ::= CHOICE { c INTEGER, d BOOLEAN }
+C1 ::= SEQUENCE { p INTEGER, ... ! n }
+C2 ::= SEQUENCE { COMPONENTS OF C1, q BOOLEAN }
+R1 ::= INTEGER (0..5, ... ! R1 : 3)
+R2 ::= SEQUENCE { p INTEGER, ... ! R2 : { p 1 } }
+R3 ::= SEQUENCE { p R3 OPTIONAL, q INTEGER (0..5, ... ! R3 : {}) }
+L{INTEGER:k} ::= INTEGER (0..5, ... ! L{k} : 1)
+R4 ::= L{n}
+D{INTEGER:v} ::= INTEGER (0..5, ... ! v)
+D1 ::= D{n}
+D2 ::= D{-3}
+E{W, W:v} ::= SEQUENCE { p INTEGER (0..5, ... ! W : v), ... ! W : v }
+E1 ::= E{REAL, 1.5}
+E2 ::= E{Ec, a}
+E3 ::= E{OBJECT IDENTIFIER, {1 2}}
+F{W} ::= INTEGER (0..5, ... ! W : 3)
+F1 ::= F{Ec}
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+o CL ::= { ID 4 TY BOOLEAN }
+K1 ::= INTEGER (0..5, ... ! o.&id)
+K2 ::= INTEGER (0..5, ... ! CL.&id : 5)
+-- a name which is not defined is left to the other checks
+K3 ::= INTEGER (0..5, ... ! undefinedname)
+K4 ::= INTEGER (0..5, ... ! Undefined : 3)
+K5 ::= INTEGER (0..5, ... ! INTEGER (0..3) : 5)
+K6 ::= SET { p INTEGER, ... ! BOOLEAN : FALSE }
+K7 ::= CHOICE { p INTEGER, ... ! PrintableString : "x", q BOOLEAN }
+K8 ::= ENUMERATED { u, ... ! Loc : b, w }
+G ::= V{n}
+H{INTEGER:v} ::= SEQUENCE { p INTEGER, ... ! v }
+I{T2} ::= SEQUENCE { p INTEGER (0..5, ... ! T2 : b) }
+I1 ::= I{Loc}
+J{INTEGER:v} ::= ENUMERATED { u, ... ! v }
+J1 ::= J{2}
+END
+
+ModuleExceptionValuesOther
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2808 1 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+T ::= INTEGER { a(7) }
+Ec ::= Ec2
+Ec2 ::= INTEGER { a(1), x(2) }
+Ix ::= INTEGER (0..9)
+a REAL ::= 1.0
+n BOOLEAN ::= TRUE
+om INTEGER ::= 8
+V{INTEGER:k} ::= SEQUENCE { p INTEGER (0..5, ... ! k) }
+END

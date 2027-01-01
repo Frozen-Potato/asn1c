@@ -38,6 +38,7 @@ unsigned go_names_compiler_flags(void);
 #include <asn1fix_export.h>     /* asn1f_find_terminal_type_ex */
 #include "asn1c_internal.h"     /* arg_t (required before asn1c_misc.h) */
 #include "asn1c_misc.h"         /* asn1c_default_callbacks_supported */
+int go_member_is_open_default(const asn1p_expr_t *child); /* go_names_spec.c */
 
 #define HAS_FLAG(flags, bit)    (((flags) & (bit)) == (bit))
 #define DIM(a)                  (sizeof(a) / sizeof((a)[0]))
@@ -584,7 +585,9 @@ walk_child(struct walk_ctx *ctx, asn1p_expr_t *child,
      * fires 100+ times in the non-recursive specs. Recursion coverage comes from
      * the per-module Tarjan pass (go_walk_recursion), not from a member flag.
      */
-    if(child->marker.flags & (EM_DEFAULT & ~EM_OPTIONAL)) {
+    /* A DEFAULT of an open type is a pointer, as OPTIONAL: nothing to check. */
+    if((child->marker.flags & (EM_DEFAULT & ~EM_OPTIONAL))
+       && !go_member_is_open_default(child)) {
         /* A DEFAULT member is supported exactly when the C generator emits
          * default_value_cmp/set for it (the shared predicate; it reads the
          * AST only, nothing the C pass stamps). */

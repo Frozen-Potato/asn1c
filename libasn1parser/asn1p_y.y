@@ -61,6 +61,8 @@ extern int asn1p_as_pointer;
 static asn1p_value_t *_convert_bitstring2binary(char *str, int base);
 static asn1p_value_t *open_type_value(asn1p_expr_t *type,
 	asn1p_value_t *value);
+static asn1p_expr_t *open_type_actual(asn1p_expr_t *type,
+	asn1p_value_t *value);
 static asn1p_constraint_t *open_type_value_element(asn1p_expr_t *type,
 	asn1p_value_t *value);
 static int check_version_number(const asn1p_expr_t *list,
@@ -1294,6 +1296,24 @@ ActualParameter:
 		$$->meta_type = AMT_VALUE;
 		$$->value = $1;
 	}
+	/* an open type value, Type ":" Value (X.681 14.6, X.683 9.5) */
+	| UntaggedType ':' TypedValue {
+		$$ = open_type_actual($1, $3);
+		checkmem($$);
+	}
+	| SelectionType ':' TypedValue {
+		$$ = open_type_actual($1, $3);
+		checkmem($$);
+	}
+	/* (the tag is part of the type of the value) */
+	| Tag optTag UntaggedType ':' TypedValue {
+		if(tag_around(&$2.tag, &$1)) YYABORT;
+		$3->tag = $2.tag;
+		$3->jer_base64 = $2.base64;
+		$3->jer_prefix = $2.jer;
+		$$ = open_type_actual($3, $5);
+		checkmem($$);
+	}
 	| Identifier ':' Value {
 		/* ChoiceValue ::= identifier ":" Value (X.680 29.8) */
 		asn1p_value_t *cv = asn1p_value_fromint(0);
@@ -1862,7 +1882,10 @@ ExtensionAndException:
 		checkmem($$);
 		$$->Identifier = strdup("...");
 		checkmem($$->Identifier);
-		$$->value = $3;
+		if($3 && $3->type == ATV_OPEN_TYPE)
+			$$->exception = $3;
+		else
+			$$->value = $3;
 		$$->expr_type = A1TC_EXTENSIBLE;
 		$$->meta_type = AMT_TYPE;
 	}
@@ -1870,27 +1893,24 @@ ExtensionAndException:
 
 /*
  * X.680 53.4: ExceptionIdentification ::= SignedNumber | DefinedValue
- * | Type ":" Value. It adds nothing to the code (53.3).
+ * | Type ":" Value. It adds nothing to the code (53.3); the fixer checks
+ * the value.
  */
 ExceptionIdentification:
 	DefinedValue
 	| SignedNumber
-	/* Only the value of a number or a reference is kept. */
 	| UntaggedType ':' Value {
-		asn1p_expr_free($1);
-		asn1p_value_free($3);
-		$$ = 0;
+		$$ = open_type_value($1, $3);
+		checkmem($$);
 	}
 	| SelectionType ':' Value {
-		asn1p_expr_free($1);
-		asn1p_value_free($3);
-		$$ = 0;
+		$$ = open_type_value($1, $3);
+		checkmem($$);
 	}
-	/* a tagged type is a Type too */
+	/* a tagged type is a Type too; its tag says nothing of the value */
 	| Tag optTag UntaggedType ':' Value {
-		asn1p_expr_free($3);
-		asn1p_value_free($5);
-		$$ = 0;
+		$$ = open_type_value($3, $5);
+		checkmem($$);
 	}
 	;
 
@@ -2769,8 +2789,9 @@ Constraint:
 	| '(' ConstraintSpec '!' ExceptionIdentification ')' {
 		/* Where it may stand is checked with the assignment. */
 		$2->_exception = 1;
+		asn1p_value_free($2->exception);
+		$2->exception = $4;
 		CONSTRAINT_INSERT($$, ACT_CA_SET, $2, 0);
-		asn1p_value_free($4);
     }
     ;
 
@@ -3607,7 +3628,7 @@ UniverationElement:
 		checkmem($$->Identifier);
 		$$->expr_type = A1TC_EXTENSIBLE;
 		$$->meta_type = AMT_VALUE;
-		asn1p_value_free($3);
+		$$->exception = $3;
 	}
 	;
 
@@ -3856,6 +3877,19 @@ open_type_value(asn1p_expr_t *type, asn1p_value_t *value) {
 	v->value.open_type.value = value;
 	asn1p_expr_free(type);
 	return v->value.open_type.type ? v : NULL;
+}
+
+/* The same as an actual parameter */
+static asn1p_expr_t *
+open_type_actual(asn1p_expr_t *type, asn1p_value_t *value) {
+	asn1p_expr_t *e = NEW_EXPR();
+
+	if(!e) return NULL;
+	e->Identifier = strdup("?");
+	e->expr_type = A1TC_REFERENCE;
+	e->meta_type = AMT_VALUE;
+	e->value = open_type_value(type, value);
+	return e->value ? e : NULL;
 }
 
 /* The same as a single value of a constraint */

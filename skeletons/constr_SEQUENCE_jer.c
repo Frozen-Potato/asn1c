@@ -83,7 +83,7 @@ SEQUENCE__jer_members(const asn_TYPE_descriptor_t *td, const void *sptr,
         }
 
         /* Eliminate default values */
-        if(elm->default_value_cmp && elm->default_value_cmp(memb_ptr) == 0)
+        if(SEQUENCE_IS_DEFAULT(td, sptr, elm, memb_ptr))
             continue;
 
         if(*any) ASN__CALLBACK(",", 1);
@@ -213,7 +213,8 @@ SEQUENCE__jer_fill_default(void *sptr, const asn_TYPE_member_t *elm) {
     void *memb_ptr;
     void **memb_ptr2;
 
-    if(!elm->default_value_set) return 0;
+    /* Open types are filled when the object is complete */
+    if(!elm->default_value_set || (elm->flags & ATF_OPEN_TYPE)) return 0;
     if(elm->flags & ATF_POINTER) {
         memb_ptr2 = (void **)((char *)sptr + elm->memb_offset);
         if(*memb_ptr2) return 0;
@@ -406,6 +407,8 @@ SEQUENCE_decode_jer(const asn_codec_ctx_t *opt_codec_ctx,
             goto fail;
     }
 
+    if(SEQUENCE_FILL_OPEN(td, st)) goto fail;
+
     FREEMEM(deferred);
     FREEMEM(seen);
     rval.code = RC_OK;
@@ -477,8 +480,7 @@ SEQUENCE__jer_array_walk(const asn_TYPE_descriptor_t *td, const void *sptr,
         if(sptr && !memb_ptr && !elm->optional && !elm->default_value_set)
             return -1;  /* A mandatory component is missing */
         /* A DEFAULT component that has its default is absent */
-        if(memb_ptr && elm->default_value_cmp
-           && elm->default_value_cmp(memb_ptr) == 0)
+        if(memb_ptr && SEQUENCE_IS_DEFAULT(td, sptr, elm, memb_ptr))
             memb_ptr = NULL;
 
         if(!a->emit) {
@@ -718,6 +720,8 @@ SEQUENCE__decode_jer_array(const asn_codec_ctx_t *opt_codec_ctx,
                                 dt->val, dt->val_size))
             goto fail;
     }
+
+    if(SEQUENCE_FILL_OPEN(td, st)) goto fail;
 
     FREEMEM(deferred);
     FREEMEM(seen);

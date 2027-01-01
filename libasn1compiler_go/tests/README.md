@@ -58,6 +58,9 @@ file: `OK`, `REFUSED <message substring>` or `KNOWN-BROKEN <note>`):
 - **`797-flat-*.asn`**: a type or member `X-flat` beside `X`: refused where their
   C structs have one name, generated otherwise. `run_flat_names` (e2e) checks
   the values and octets of generated pairs.
+- **`2800-open-default.asn`**: a DEFAULT of an open type. `run_open_default`
+  (e2e, with module 2790 of tests-asn1c-compiler) checks decoding, encoding and
+  the Default funcs.
 
 A family row is as strong as its weakest case: if any case in the family stops
 generating or vetting, the whole row fails, and the failing construct is in the

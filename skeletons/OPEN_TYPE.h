@@ -68,6 +68,29 @@ int OPEN_TYPE_row_selected(const asn_TYPE_descriptor_t *td, const void *holder,
                            asn_type_selector_result_t selected,
                            unsigned present);
 
+/*
+ * The DEFAULT "Type : Value" (X.681 14.6) of an open type member with a table
+ * constraint: one entry for each alternative of the open type td which is of
+ * that type and permits the value.
+ */
+typedef struct asn_open_type_default_s {
+    unsigned present; /* 1-based index of the alternative */
+    unsigned flags;   /* 1: a base 2 REAL is marked; 2: compare times */
+    const char *xml;  /* the value, as the XER document <d>...</d> */
+} asn_open_type_default_t;
+
+/*
+ * default_value_set of such a member. With *sptr NULL, the open type is made
+ * with the first alternative of the table. Else its `present` says which
+ * alternative to fill; returns 1 when the table has no such alternative.
+ * Returns 0 when filled and -1 on failure.
+ */
+int OPEN_TYPE_default_set(const asn_TYPE_descriptor_t *td, void **sptr,
+                          const asn_open_type_default_t *dflt, size_t count);
+/* default_value_cmp: 0 if the value of sptr is the DEFAULT */
+int OPEN_TYPE_default_cmp(const asn_TYPE_descriptor_t *td, const void *sptr,
+                          const asn_open_type_default_t *dflt, size_t count);
+
 /* One decoding of the value as the alternative `selected` says; strict:
  * PER padding bits have to be zero */
 typedef asn_dec_rval_t(asn_open_type_try_f)(

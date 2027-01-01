@@ -414,22 +414,116 @@ SEQUENCE_groups_complete(const asn_TYPE_descriptor_t *td, const void *st) {
 	return 1;
 }
 
+int
+SEQUENCE_is_default(const asn_TYPE_descriptor_t *td, const void *sptr,
+					const asn_TYPE_member_t *elm, const void *memb_ptr) {
+	asn_type_selector_result_t sel;
+
+	if(!elm->default_value_cmp || elm->default_value_cmp(memb_ptr)) return 0;
+	if(!(elm->flags & ATF_OPEN_TYPE) || !elm->type_selector) return 1;
+	sel = elm->type_selector(td, sptr);
+	return !sel.id_absent && sel.presence_index
+		&& OPEN_TYPE_row_selected(td, sptr, elm, sel,
+				CHOICE_variant_get_presence(elm->type, memb_ptr));
+}
+
+int
+SEQUENCE_fill_default(const asn_TYPE_descriptor_t *td, const void *st,
+					  const asn_TYPE_member_t *elm, void **memb_ptr2) {
+	asn_type_selector_result_t sel;
+	asn_type_rows_f *rows;
+	size_t row = 0;
+
+	if(!(elm->flags & ATF_OPEN_TYPE))
+		return elm->default_value_set(memb_ptr2) ? -1 : 0;
+	if(!elm->type_selector) return 0;
+	sel = elm->type_selector(td, st);
+	if(sel.id_absent || sel.late) return 0;
+	rows = OPEN_TYPE_rows(elm->encoding_constraints.ioc_key);
+	/* every row which the components referred to select (X.682 10.20) */
+	while(sel.presence_index) {
+		void *value = CALLOC(1,
+			((const asn_CHOICE_specifics_t *)elm->type->specifics)
+				->struct_size);
+		int ret;
+		if(!value
+		   || CHOICE_variant_set_presence(elm->type, value,
+										  sel.presence_index)) {
+			FREEMEM(value);
+			return -1;
+		}
+		ret = elm->default_value_set(&value);
+		if(ret == 0) {
+			*memb_ptr2 = value;
+			return 0;
+		}
+		ASN_STRUCT_FREE(*elm->type, value);
+		if(ret < 0) return -1;
+		if(!rows) break;
+		sel = rows(td, st, &row);
+	}
+	return 0;
+}
+
+int
+SEQUENCE_fill_open_defaults(const asn_TYPE_descriptor_t *td, void *st) {
+	size_t edx;
+
+	if(!SEQUENCE_OPEN_DEFAULTS(td)) return 0;
+	for(edx = 0; edx < td->elements_count; edx++) {
+		const asn_TYPE_member_t *elm = &td->elements[edx];
+		void **memb_ptr2;
+
+		if(!(elm->flags & ATF_POINTER)) continue;
+		memb_ptr2 = (void **)((char *)st + elm->memb_offset);
+		if(IS_GROUP(elm)) {
+			if(*memb_ptr2 && SEQUENCE_FILL_OPEN(elm->type, *memb_ptr2))
+				return -1;
+		} else if((elm->flags & ATF_OPEN_TYPE) && elm->default_value_set
+				  && !*memb_ptr2) {
+			if(SEQUENCE_fill_default(td, st, elm, memb_ptr2)) return -1;
+		}
+	}
+	return 0;
+}
+
+const void *
+SEQUENCE_encoded_member(const asn_TYPE_member_t *elm, const void *memb_ptr,
+						const void *sptr, void **copy) {
+	*copy = 0;
+	if(!memb_ptr || !(elm->flags & (ATF_OUTER_REF | ATF_GROUP_OUTER))
+	   || (elm->flags & ATF_OPEN_TYPE)
+	   || !SEQUENCE_OPEN_DEFAULTS(elm->type))
+		return memb_ptr;
+	*copy = IS_GROUP(elm) ? SEQUENCE_group_with_outer(elm, memb_ptr, sptr)
+						  : SEQUENCE_outer_ref_copy(elm, memb_ptr, sptr);
+	return *copy;
+}
+
 /*
  * A [[ ]] group whose components are all OPTIONAL or DEFAULT is the same
  * abstract value when absent and when each component is absent or equal to
  * its DEFAULT (X.680 25.12, 25.13).
  */
 int
-SEQUENCE_member_is_default(const asn_TYPE_member_t *elm,
+SEQUENCE_member_is_default(const asn_TYPE_descriptor_t *td, const void *sptr,
+						   const asn_TYPE_member_t *elm,
 						   const void *memb_ptr) {
 	size_t i;
+	void *copy = 0;
+	int ret = 1;
 	if(!memb_ptr) return 0;
 	if(!IS_GROUP(elm))
-		return elm->default_value_cmp && elm->default_value_cmp(memb_ptr) == 0;
-	for(i = 0; i < elm->type->elements_count; i++) {
+		return SEQUENCE_IS_DEFAULT(td, sptr, elm, memb_ptr);
+	memb_ptr = SEQUENCE_ENCODED(elm, memb_ptr, sptr, &copy);
+	if(!memb_ptr) return 0;
+	for(i = 0; ret && i < elm->type->elements_count; i++) {
 		const asn_TYPE_member_t *gel = &elm->type->elements[i];
 		const void *p;
-		if(!gel->optional && !gel->default_value_set) return 0;
+		if(!gel->optional && !gel->default_value_set) {
+			ret = 0;
+			break;
+		}
 		if(gel->flags & ATF_POINTER) {
 			p = *(const void *const *)((const char *)memb_ptr
 									   + gel->memb_offset);
@@ -437,10 +531,11 @@ SEQUENCE_member_is_default(const asn_TYPE_member_t *elm,
 		} else {
 			p = (const char *)memb_ptr + gel->memb_offset;
 		}
-		if(!gel->default_value_cmp || gel->default_value_cmp(p) != 0)
-			return 0;
+		if(!SEQUENCE_IS_DEFAULT(elm->type, memb_ptr, gel, p))
+			ret = 0;
 	}
-	return 1;
+	if(copy) FREEMEM(copy);
+	return ret;
 }
 
 void
@@ -1505,13 +1600,13 @@ SEQUENCE__fill_defaults(const asn_TYPE_descriptor_t *td, void *st) {
 		void **memb_ptr2;
 
 		if(!elm->default_value_set || !(elm->flags & ATF_POINTER)
-		   || IS_GROUP(elm))
+		   || IS_GROUP(elm) || (elm->flags & ATF_OPEN_TYPE))
 			continue;
 		memb_ptr2 = (void **)((char *)st + elm->memb_offset);
 		if(*memb_ptr2) continue;
 		if(elm->default_value_set(memb_ptr2)) return -1;
 	}
-	return 0;
+	return SEQUENCE_FILL_OPEN(td, st) ? -1 : 0;
 }
 
 /*
@@ -1528,6 +1623,8 @@ SEQUENCE__encode_der_members(const asn_TYPE_descriptor_t *td,
 
 	for(edx = 0; edx < td->elements_count; edx++) {
 		asn_TYPE_member_t *elm = &td->elements[edx];
+		const void *memb;
+		void *copy;
 		asn_enc_rval_t erval;
 		const void *memb_ptr;		/* Pointer to the member */
         const void *const *memb_ptr2; /* Pointer to that pointer */
@@ -1549,19 +1646,23 @@ SEQUENCE__encode_der_members(const asn_TYPE_descriptor_t *td,
 		}
 
 		/* Eliminate default values */
-		if(elm->default_value_cmp && elm->default_value_cmp(*memb_ptr2) == 0)
+		if(SEQUENCE_IS_DEFAULT(td, sptr, elm, *memb_ptr2))
 			continue;
 
+		memb = SEQUENCE_ENCODED(elm, *memb_ptr2, sptr, &copy);
+		if(!memb) return -1;
 		if(IS_GROUP(elm)) {
 			ssize_t gsize = SEQUENCE__encode_der_members(elm->type,
-					*memb_ptr2, cb, app_key);
+					memb, cb, app_key);
+			if(copy) FREEMEM(copy);
 			if(gsize < 0) return -1;
 			computed_size += gsize;
 			continue;
 		}
 
-		erval = elm->type->op->der_encoder(elm->type, *memb_ptr2,
+		erval = elm->type->op->der_encoder(elm->type, memb,
 			elm->tag_mode, elm->tag, cb, app_key);
+		if(copy) FREEMEM(copy);
 		if(erval.encoded == -1)
 			return -1;
 		computed_size += erval.encoded;
@@ -2075,7 +2176,7 @@ static asn_enc_rval_t SEQUENCE__encode_xer_members(
 
 asn_enc_rval_t
 SEQUENCE_group_encode_xer(const asn_TYPE_member_t *group, const void *gptr,
-						  int ilevel, enum xer_encoder_flags_e flags,
+						  const void *st, int ilevel, enum xer_encoder_flags_e flags,
 						  asn_app_consume_bytes_f *cb, void *app_key) {
 	asn_enc_rval_t er;
 	void *dflt;
@@ -2121,6 +2222,8 @@ SEQUENCE_group_encode_xer(const asn_TYPE_member_t *group, const void *gptr,
 			return er;
 		}
 	}
+	/* an open type: where an identifier outside the group selects it */
+	SEQUENCE_group_set_outer(group, dflt, st);
 	er = SEQUENCE__encode_xer_members(group->type, dflt, ilevel, flags, cb,
 									  app_key);
 	FREEMEM(dflt);
@@ -2172,11 +2275,13 @@ SEQUENCE__encode_xer_members(const asn_TYPE_descriptor_t *td,
             if(!memb_ptr) {
                 assert(tmp_def_val == 0);
                 if(elm->default_value_set) {
-                    if(elm->default_value_set(&tmp_def_val)) {
+                    if(SEQUENCE_fill_default(td, sptr, elm, &tmp_def_val)) {
                         /* it may have failed with the value half built */
                         if(tmp_def_val)
                             ASN_STRUCT_FREE(*elm->type, tmp_def_val);
                         ASN__ENCODE_FAILED;
+                    } else if(!tmp_def_val) {
+                        continue; /* the DEFAULT is of another type */
                     } else {
                         memb_ptr = tmp_def_val;
                         tmp_def_val_td = elm->type;
@@ -2196,8 +2301,13 @@ SEQUENCE__encode_xer_members(const asn_TYPE_descriptor_t *td,
 
 		if(IS_GROUP(elm)) {
 			/* The components of the [[ ]] group, at this level */
-			tmper = SEQUENCE_group_encode_xer(elm, memb_ptr, ilevel, flags,
+			void *copy;
+			const void *memb =
+				SEQUENCE_ENCODED(elm, memb_ptr, sptr, &copy);
+			if(memb_ptr && !memb) ASN__ENCODE_FAILED;
+			tmper = SEQUENCE_group_encode_xer(elm, memb, sptr, ilevel, flags,
 											  cb, app_key);
+			if(copy) FREEMEM(copy);
 			if(tmper.encoded == -1) return tmper;
 			er.encoded += tmper.encoded;
 			continue;
@@ -2206,8 +2316,20 @@ SEQUENCE__encode_xer_members(const asn_TYPE_descriptor_t *td,
         if(!xcan) ASN__TEXT_INDENT(1, ilevel);
 
         /* Print the member itself */
-        tmper = xer_encode_element(td, sptr, elm->name, elm->type, memb_ptr,
-                                   ilevel + 1, flags, cb, app_key);
+        {
+            void *copy;
+            const void *memb =
+                SEQUENCE_ENCODED(elm, memb_ptr, sptr, &copy);
+            if(memb) {
+                tmper = xer_encode_element(td, sptr, elm->name, elm->type,
+                                           memb, ilevel + 1, flags, cb,
+                                           app_key);
+            } else {
+                tmper.encoded = -1;
+                tmper.failed_type = elm->type;
+            }
+            if(copy) FREEMEM(copy);
+        }
         if(tmp_def_val) {
             ASN_STRUCT_FREE(*tmp_def_val_td, tmp_def_val);
             tmp_def_val = 0;
@@ -2745,7 +2867,8 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 				(int)opmd.nboff, (int)opmd.nbits);
 			if(present == 0) {
 				/* This element is not present */
-				if(elm->default_value_set) {
+				if(elm->default_value_set
+				   && !(elm->flags & ATF_OPEN_TYPE)) {
 					/* Fill-in DEFAULT */
 					if(elm->default_value_set(memb_ptr2)) {
 						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
@@ -2969,7 +3092,8 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
             edx = specs->oms[i];
             elm = &td->elements[edx];
 
-            if(!elm->default_value_set) continue;
+            if(!elm->default_value_set || (elm->flags & ATF_OPEN_TYPE))
+                continue;
 
             /* Fetch the pointer to this member */
             if(elm->flags & ATF_POINTER) {
@@ -2990,6 +3114,9 @@ SEQUENCE__decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
             }
         }
     }
+
+	if(SEQUENCE_FILL_OPEN(td, st))
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 
 	rv.consumed = 0;
 	rv.code = RC_OK;
@@ -3045,7 +3172,7 @@ SEQUENCE__handle_extensions(const asn_TYPE_descriptor_t *td, const void *sptr,
 		}
 
         /* A member equal to its DEFAULT is omitted, as in the root. */
-        if(present && SEQUENCE_member_is_default(elm, *memb_ptr2))
+        if(present && SEQUENCE_member_is_default(td, sptr, elm, *memb_ptr2))
             present = 0;
 
         ASN_DEBUG("checking %s:%s (@%" ASN_PRI_SIZE ") present => %d", elm->name,
@@ -3058,12 +3185,17 @@ SEQUENCE__handle_extensions(const asn_TYPE_descriptor_t *td, const void *sptr,
                                         count)) {
             return -1;
         }
-        /* Encode as open type field */
-        if(po2 && present
-           && uper_open_type_put(elm->type,
-                                 elm->encoding_constraints.per_constraints,
-                                 *memb_ptr2, po2))
-            return -1;
+		/* Encode as open type field */
+		if(po2 && present) {
+			void *copy;
+			const void *memb =
+				SEQUENCE_ENCODED(elm, *memb_ptr2, sptr, &copy);
+			int ret = memb ? uper_open_type_put(elm->type,
+					elm->encoding_constraints.per_constraints, memb, po2)
+						   : -1;
+			if(copy) FREEMEM(copy);
+			if(ret) return -1;
+		}
     }
 
     return exts_present ? exts_count : 0;
@@ -3125,7 +3257,7 @@ SEQUENCE_encode_uper(const asn_TYPE_descriptor_t *td,
 		}
 
 		/* Eliminate default values */
-        if(present && SEQUENCE_member_is_default(elm, *memb_ptr2))
+        if(present && SEQUENCE_member_is_default(td, sptr, elm, *memb_ptr2))
             present = 0;
 
 		ASN_DEBUG("Element %s %s %s->%s is %s",
@@ -3169,13 +3301,19 @@ SEQUENCE_encode_uper(const asn_TYPE_descriptor_t *td,
 		}
 
 		/* Eliminate default values */
-		if(elm->default_value_cmp && elm->default_value_cmp(*memb_ptr2) == 0)
+		if(SEQUENCE_IS_DEFAULT(td, sptr, elm, *memb_ptr2))
 			continue;
 
         ASN_DEBUG("Encoding %s->%s:%s", td->name, elm->name, elm->type->name);
-        er = elm->type->op->uper_encoder(
-            elm->type, elm->encoding_constraints.per_constraints, *memb_ptr2,
-            po);
+        {
+            void *copy;
+            const void *memb =
+                SEQUENCE_ENCODED(elm, *memb_ptr2, sptr, &copy);
+            if(!memb) ASN__ENCODE_FAILED;
+            er = elm->type->op->uper_encoder(
+                elm->type, elm->encoding_constraints.per_constraints, memb, po);
+            if(copy) FREEMEM(copy);
+        }
         if(er.encoded == -1) return er;
     }
 
@@ -3295,7 +3433,8 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			          (int)opmd.nboff, (int)opmd.nbits);
 			if(present == 0) {
 				/* This element is not present */
-				if(elm->default_value_set) {
+				if(elm->default_value_set
+				   && !(elm->flags & ATF_OPEN_TYPE)) {
 					/* Fill-in DEFAULT */
 					if(elm->default_value_set(memb_ptr2)) {
 						ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
@@ -3523,7 +3662,8 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 		edx = specs->oms[i];	/* oms[] maps the optional-member index */
 		elm = &td->elements[edx];
 
-		if(!elm->default_value_set) continue;
+		if(!elm->default_value_set || (elm->flags & ATF_OPEN_TYPE))
+			continue;
 
 		/* Fetch the pointer to this member */
 		if(elm->flags & ATF_POINTER) {
@@ -3544,6 +3684,9 @@ SEQUENCE__decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 		}
 	}
+
+	if(SEQUENCE_FILL_OPEN(td, st))
+		ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ALLOC, td, pd);
 
 	rv.consumed = 0;
 	rv.code = RC_OK;
@@ -3604,7 +3747,7 @@ SEQUENCE_handle_extensions_aper(const asn_TYPE_descriptor_t *td,
 		}
 
 		/* A member equal to its DEFAULT is omitted, as in the root. */
-		if(present && SEQUENCE_member_is_default(elm, *memb_ptr2))
+		if(present && SEQUENCE_member_is_default(td, sptr, elm, *memb_ptr2))
 			present = 0;
 
 		ASN_DEBUG("checking %s (@%ld) present => %d",
@@ -3617,9 +3760,16 @@ SEQUENCE_handle_extensions_aper(const asn_TYPE_descriptor_t *td,
 		                                count))
 			return -1;
 		/* Encode as open type field */
-		if(po2 && present && aper_open_type_put(elm->type,
-		                                        elm->encoding_constraints.per_constraints, *memb_ptr2, po2))
-			return -1;
+		if(po2 && present) {
+			void *copy;
+			const void *memb =
+				SEQUENCE_ENCODED(elm, *memb_ptr2, sptr, &copy);
+			int ret = memb ? aper_open_type_put(elm->type,
+					elm->encoding_constraints.per_constraints, memb, po2)
+						   : -1;
+			if(copy) FREEMEM(copy);
+			if(ret) return -1;
+		}
 
 	}
 
@@ -3683,7 +3833,7 @@ SEQUENCE_encode_aper(const asn_TYPE_descriptor_t *td,
 		/* Eliminate default values */
 		/* Eliminate default values (cmp returns 0 when equal to DEFAULT;
 		 * the callback takes the member itself, not its slot) */
-		if(present && SEQUENCE_member_is_default(elm, *memb_ptr2))
+		if(present && SEQUENCE_member_is_default(td, sptr, elm, *memb_ptr2))
 			present = 0;
 
 		ASN_DEBUG("Element %s %s %s->%s is %s",
@@ -3729,12 +3879,19 @@ SEQUENCE_encode_aper(const asn_TYPE_descriptor_t *td,
 		}
 
 		/* Eliminate default values */
-		if(elm->default_value_cmp && elm->default_value_cmp(*memb_ptr2) == 0)
+		if(SEQUENCE_IS_DEFAULT(td, sptr, elm, *memb_ptr2))
 			continue;
 
 		ASN_DEBUG("Encoding %s->%s", td->name, elm->name);
-		er = elm->type->op->aper_encoder(elm->type, elm->encoding_constraints.per_constraints,
-		                                 *memb_ptr2, po);
+		{
+			void *copy;
+			const void *memb =
+				SEQUENCE_ENCODED(elm, *memb_ptr2, sptr, &copy);
+			if(!memb) ASN__ENCODE_FAILED;
+			er = elm->type->op->aper_encoder(elm->type,
+					elm->encoding_constraints.per_constraints, memb, po);
+			if(copy) FREEMEM(copy);
+		}
 		if(er.encoded == -1)
 			return er;
 	}
@@ -3772,12 +3929,13 @@ SEQUENCE_encode_aper(const asn_TYPE_descriptor_t *td,
  * An absent OPTIONAL member comes first.
  */
 int
-SEQUENCE_compare_absent(const asn_TYPE_member_t *elm, const void *memb) {
+SEQUENCE_compare_absent(const asn_TYPE_descriptor_t *td, const void *sptr,
+                        const asn_TYPE_member_t *elm, const void *memb) {
 	void *value = 0;
 	int ret = -1;
 	size_t i;
 
-	if(SEQUENCE_member_is_default(elm, memb)) return 0;
+	if(SEQUENCE_member_is_default(td, sptr, elm, memb)) return 0;
 	if(IS_GROUP(elm)) {
 		const asn_SEQUENCE_specifics_t *specs =
 			(const asn_SEQUENCE_specifics_t *)elm->type->specifics;
@@ -3818,11 +3976,11 @@ SEQUENCE_compare(const asn_TYPE_descriptor_t *td, const void *aptr,
                 *(const void *const *)((const char *)bptr + elm->memb_offset);
             if(!amemb) {
                 if(!bmemb) continue;
-                ret = SEQUENCE_compare_absent(elm, bmemb);
+                ret = SEQUENCE_compare_absent(td, bptr, elm, bmemb);
                 if(ret) return ret;
                 continue;
             } else if(!bmemb) {
-                ret = SEQUENCE_compare_absent(elm, amemb);
+                ret = SEQUENCE_compare_absent(td, aptr, elm, amemb);
                 if(ret) return -ret;
                 continue;
             }
@@ -3856,12 +4014,12 @@ SEQUENCE_default_cmp(const asn_TYPE_descriptor_t *td, const void *aptr,
                 *(const void *const *)((const char *)bptr + elm->memb_offset);
             if(!amemb) {
                 if(!bmemb) continue;
-                if(SEQUENCE_member_is_default(elm, bmemb)) {
+                if(SEQUENCE_member_is_default(td, bptr, elm, bmemb)) {
                     continue;
                 }
                 return -1;
             } else if(!bmemb) {
-                if(SEQUENCE_member_is_default(elm, amemb)) {
+                if(SEQUENCE_member_is_default(td, aptr, elm, amemb)) {
                     continue;
                 }
                 return 1;
