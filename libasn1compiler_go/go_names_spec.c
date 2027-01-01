@@ -1705,7 +1705,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                      crit_unset ? NULL : crit_gonm, val_tok,
                                      go_member_may_be_absent(valmember), row_id_pred);
               record_id_type(ctx, id_mem);
-              if(cell->open) go_conv_record_ioc_unlisted();
+              if(cell->linked_open) go_conv_record_ioc_unlisted();
               if(crit_lit[0]) go_conv_record_ioc_crit_lit(crit_lit);
               }
               free(alt_tok); }   /* record copies (go_cstrdup) — owned transcient */

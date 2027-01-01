@@ -32,10 +32,10 @@ typedef struct asn1p_ioc_row_s {
 		/* Behind a link: of an extensible set, so a value of another
 		 * type may occur (X.681 12.5), and the linked class's UNIQUE
 		 * field */
-		int open, link_unique;
+		int linked_open, link_unique;
 	} *column;
 	size_t columns;
-	int open;	/* A row of an extensible linked set (X.681 12.5) */
+	int open_row;	/* A row of an extensible linked set (X.681 12.5) */
 } asn1p_ioc_row_t;
 
 asn1p_ioc_row_t *asn1p_ioc_row_new(struct asn1p_expr_s *oclass);

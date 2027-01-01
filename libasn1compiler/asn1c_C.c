@@ -13288,7 +13288,7 @@ column_lacks_values(const asn1p_ioc_table_t *ioct, size_t column) {
  * -fopen-type-unknown: when no object of the extensible set has the id,
  * select <T>_PR_unknown (OPEN_TYPE_raw). An id that is in the set but whose
  * object has no type keeps the decoding failure, but not where the object is of
- * an extensible linked set (ioct->row[r]->open): another object of that set
+ * an extensible linked set (ioct->row[r]->open_row): another object of that set
  * may give any type (X.681 12.5, 12.9).
  */
 static void
@@ -13297,7 +13297,7 @@ emit_selector_unknown_fallback(arg_t *arg, int n_alts, const char *set_name,
                                const asn1p_ioc_table_t *ioct) {
     char dsc[320];
     int open = 0;
-    for(size_t r = 0; r < ioct->rows; r++) open |= ioct->row[r]->open;
+    for(size_t r = 0; r < ioct->rows; r++) open |= ioct->row[r]->open_row;
     int decl;
     OUT("if(!result.presence_index) {\n");
     INDENT(+1);
@@ -13308,7 +13308,7 @@ emit_selector_unknown_fallback(arg_t *arg, int n_alts, const char *set_name,
     if(open) {
         OUT("    static const unsigned char open_row[] = {");
         for(size_t r = 0; r < ioct->rows; r++)
-            OUT("%s%d", r ? ", " : " ", ioct->row[r]->open);
+            OUT("%s%d", r ? ", " : " ", ioct->row[r]->open_row);
         OUT(" };\n");
         OUT("    if(open_row[row]) continue;\n");
     }
@@ -14945,7 +14945,7 @@ column_may_be_unlisted(const asn1p_ioc_table_t *ioct, size_t column,
                        const struct selector_key *keys, size_t nkeys) {
     int open = 0;
     for(size_t r = 0; r < ioct->rows; r++) {
-        open |= ioct->row[r]->column[column].open;
+        open |= ioct->row[r]->column[column].linked_open;
         for(size_t kn = 0; kn < nkeys; kn++)
             if(ioct->row[r]->column[keys[kn].column].link_unique) return 0;
     }
@@ -14957,7 +14957,7 @@ static void
 emit_unlisted_rows(arg_t *arg, const asn1p_ioc_table_t *ioct, size_t column) {
     OUT("static const unsigned char unlisted_row[] = {");
     for(size_t r = 0; r < ioct->rows; r++)
-        OUT("%s%d", r ? ", " : " ", ioct->row[r]->column[column].open);
+        OUT("%s%d", r ? ", " : " ", ioct->row[r]->column[column].linked_open);
     OUT(" };\n");
 }
 
@@ -15376,12 +15376,12 @@ emit_selector_verdict(arg_t *arg, const asn1p_ioc_table_t *ioct,
         /* X.681 12.5, 12.9: the linked set of the object is extensible, so
          * another object of it may have any value */
         int open = 0;
-        for(size_t r = 0; r < ioct->rows; r++) open |= ioct->row[r]->open;
+        for(size_t r = 0; r < ioct->rows; r++) open |= ioct->row[r]->open_row;
         if(open && column_is_key(ioct, column)) {
             OUT("for(row=0; row < itable->rows_count; row++) {\n");
             OUT("    static const unsigned char open_row[] = {");
             for(size_t r = 0; r < ioct->rows; r++)
-                OUT("%s%d", r ? ", " : " ", ioct->row[r]->open);
+                OUT("%s%d", r ? ", " : " ", ioct->row[r]->open_row);
             OUT(" };\n");
             OUT("    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + %zu];\n", column);
             OUT("    if(open_row[row] && constraining_cell->value_sptr\n");
@@ -15438,12 +15438,12 @@ emit_selector_keys_verdict(arg_t *arg, const asn1p_ioc_table_t *ioct,
     INDENT(+1);
     OUT("int selected = 0%s;\n", ioct->extensible ? ", found = 0" : "");
     for(row = 0; ioct->extensible && row < ioct->rows; row++)
-        open |= ioct->row[row]->open;
+        open |= ioct->row[row]->open_row;
     if(open) {
         OUT("/* 1: of an extensible linked set (X.681 12.5, 12.9) */\n");
         OUT("static const unsigned char open_row[] = {");
         for(row = 0; row < ioct->rows; row++)
-            OUT("%s%d", row ? ", " : " ", ioct->row[row]->open);
+            OUT("%s%d", row ? ", " : " ", ioct->row[row]->open_row);
         OUT(" };\n");
     }
     if(empty) {
@@ -17467,7 +17467,7 @@ table_field_name(arg_t *arg, asn1p_expr_t *expr) {
 static int
 column_is_open(const asn1p_ioc_table_t *ioct, size_t column) {
 	for(size_t r = 0; r < ioct->rows; r++)
-		if(ioct->row[r]->column[column].open) return 1;
+		if(ioct->row[r]->column[column].linked_open) return 1;
 	return 0;
 }
 

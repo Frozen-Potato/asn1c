@@ -593,7 +593,7 @@ asn1f_path_set(arg_t *arg, asn1p_expr_t *set, const asn1p_ref_t *ref,
 			to->new_ref = 1;
 			to->link_unique = unique[i];
 			for(int l = owner[i]; l >= 0; l = links[l].parent)
-				to->open |= (rows[r].open >> l) & 1;
+				to->linked_open |= (rows[r].open >> l) & 1;
 			/* behind an empty link the column of the row is
 			 * empty, as that of an OPTIONAL field */
 			if(!rows[r].sub[owner[i]])
@@ -608,17 +608,17 @@ asn1f_path_set(arg_t *arg, asn1p_expr_t *set, const asn1p_ref_t *ref,
 			to->given = from->given;
 			if(from->setting) to->setting = strdup(from->setting);
 		}
-		row->open = rows[r].open != 0;
-		if(row->open) table->extensible = 1;
+		row->open_row = rows[r].open != 0;
+		if(row->open_row) table->extensible = 1;
 		/* an object reached twice gives one row */
 		for(seen = 0; seen < table->rows; seen++)
-			if(table->row[seen]->open == row->open
+			if(table->row[seen]->open_row == row->open_row
 			   && !asn1p_ioc_row_match(table->row[seen], row))
 				break;
 		if(seen < table->rows) {
 			asn1p_ioc_row_t *kept = table->row[seen];
 			for(size_t c = 0; c < row->columns; c++)
-				kept->column[c].open |= row->column[c].open;
+				kept->column[c].linked_open |= row->column[c].linked_open;
 			asn1p_ioc_row_delete(row);
 		} else {
 			asn1p_ioc_table_add(table, row);
