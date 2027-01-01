@@ -1,0 +1,51 @@
+-- OK: Everything is fine
+
+-- X.680 51.2: a single value of UTCTime and GeneralizedTime is an abstract
+-- value, however it is written. A local time is not the time with "Z" (46).
+ModuleTimeSingleValue
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2838 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Utc ::= UTCTime ("270101000000Z" | "280101000000Z")
+Local ::= GeneralizedTime ("20270101000000")
+Both ::= GeneralizedTime ("20270101000000Z" | "20270101120000.5")
+
+ValueSet GeneralizedTime ::= { "20270101000000Z" | "20270101120000,5Z" }
+ByName ::= GeneralizedTime (ValueSet)
+Except ::= GeneralizedTime (ALL EXCEPT "20270101000000Z")
+Narrower ::= Utc ("280101000000Z")
+Extended ::= UTCTime ("270101000000Z", ...)
+
+OPS ::= CLASS { &time UTCTime }
+Ops OPS ::= { {&time "270101000000Z"} | {&time "2801010000+0100"} }
+Column ::= UTCTime (Ops.&time)
+
+ID ::= CLASS { &id GeneralizedTime UNIQUE }
+Ids ID ::= { {&id "20270101000000Z"} | {&id "20280101000000"} }
+Keyed ::= SEQUENCE { i ID.&id ({Ids}) }
+
+given UTCTime ::= "2701010000Z"
+same Utc ::= "270101010000+0100"
+
+Wrap ::= SEQUENCE { z GeneralizedTime }
+InnerLocal ::= Wrap (WITH COMPONENTS { z ("20270101000000") })
+InnerExcept ::= Wrap (WITH COMPONENTS { z (ALL EXCEPT "20270101000000") })
+-- with a warning: a local time inside a value
+Whole ::= Wrap ({ z "20270101000000" })
+NotWhole ::= Wrap (ALL EXCEPT { z "20270101000000" })
+
+Maybe ::= SEQUENCE { a UTCTime OPTIONAL, b INTEGER }
+Present ::= Maybe (WITH COMPONENTS
+	{ ..., a ("270101000000Z" | "280101000000Z") PRESENT })
+Times ::= SEQUENCE OF UTCTime
+Each ::= Times (WITH COMPONENT ("270101000000Z"))
+
+Record ::= SEQUENCE {
+	a	Utc DEFAULT "2701010000Z",
+	b	Utc DEFAULT same,
+	c	Both DEFAULT "20270101000000+0000",
+	d	GeneralizedTime ("20270101000000Z") OPTIONAL
+}
+
+END

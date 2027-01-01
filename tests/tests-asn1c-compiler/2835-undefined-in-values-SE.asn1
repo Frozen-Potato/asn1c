@@ -1,0 +1,11 @@
+
+-- SE: names in values which are defined nowhere (X.680 14.4).
+
+ModuleUndefinedInValues DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+S ::= SEQUENCE OF INTEGER
+s S ::= { 1, undefinedname }
+T ::= SEQUENCE { a SEQUENCE { x BOOLEAN } DEFAULT { x nowhere } }
+U ::= INSTANCE OF Undefined
+
+END

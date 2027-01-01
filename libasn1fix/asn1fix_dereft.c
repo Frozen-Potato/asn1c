@@ -51,7 +51,8 @@ is_field_of_object_set(const asn1p_expr_t *expr) {
 	int i;
 
 	if(ref->comp_count != 2 || ref->components[1].name[0] != '&'
-	   || !isupper((unsigned char)ref->components[1].name[1])
+	   /* the last field name of "&o.&X" */
+	   || !isupper((unsigned char)strrchr(ref->components[1].name, '&')[1])
 	   || !isupper((unsigned char)ref->components[0].name[0]))
 		return 0;
 	while(top->parent_expr) top = top->parent_expr;

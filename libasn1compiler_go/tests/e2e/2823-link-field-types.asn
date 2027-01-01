@@ -1,0 +1,38 @@
+-- Types and table constraints through link fields (X.681 14.1, 13.4).
+
+LinkTypes DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+ERR ::= CLASS { &code INTEGER UNIQUE, &Par OPTIONAL, &Vs INTEGER OPTIONAL }
+    WITH SYNTAX { CODE &code [PAR &Par] [VS &Vs] }
+
+OP ::= CLASS { &id INTEGER UNIQUE, &err ERR OPTIONAL, &Errs ERR OPTIONAL }
+    WITH SYNTAX { ID &id [ERR &err] [ERRS &Errs] }
+
+e1 ERR ::= { CODE 1 PAR BOOLEAN VS {1..3} }
+e2 ERR ::= { CODE 2 PAR IA5String VS {7|9} }
+e3 ERR ::= { CODE 3 PAR INTEGER }
+
+o1 OP ::= { ID 1 ERR e1 ERRS {e1|e2} }
+o2 OP ::= { ID 2 ERR e2 ERRS {e3} }
+o3 OP ::= { ID 3 }
+
+Ops OP ::= { o1 | o2 | o3 }
+OpsX OP ::= { o1 | o3, ... }
+
+-- the type of the last field, with its constraint
+LtPlain ::= SEQUENCE { a OP.&err.&code (0..7) }
+
+LtOne ::= SEQUENCE { i OP.&id ({Ops}), a OP.&err.&Par ({Ops}{@i}) OPTIONAL }
+
+LtMany ::= SEQUENCE {
+    i OP.&id ({Ops}),
+    a OP.&Errs.&code ({Ops}{@i}) OPTIONAL,
+    v OP.&Errs.&Par ({Ops}{@i,@a}) OPTIONAL
+}
+
+LtOpen ::= SEQUENCE { i OP.&id ({OpsX}), a OP.&Errs.&code ({OpsX}{@i}) }
+
+-- a value set field (X.682 10.6 c)
+LtValue ::= SEQUENCE { i OP.&id ({Ops}), n OP.&err.&Vs ({Ops}{@i}) }
+
+END

@@ -2519,6 +2519,14 @@ DefinedValue:
 		$$ = asn1p_value_fromref(ref, 0);
 		checkmem($$);
 	}
+	/* a module whose name is all capitals (X.680 14.6) */
+	| TOK_capitalreference '.' TOK_valuefromobject {
+		asn1p_ref_t *ref = object_field_ref(yylineno, currentModule,
+			$1, $3);
+		checkmem(ref);
+		$$ = asn1p_value_fromref(ref, 0);
+		checkmem($$);
+	}
 	/* ParameterizedValue (X.683 9.2): p{ ActualParameterList } */
 	| IdentifierAsReference ValueActuals {
 		$$ = asn1p_value_fromref($1, 0);
@@ -3110,10 +3118,15 @@ WrittenType:
 	}
 	| ConstructedType optManyConstraints {
 		$$ = $1;
-		if($$->constraints)
+		/* After SEQUENCE OF they constrain the element, as elsewhere */
+		if($$->expr_type == ASN_CONSTR_SEQUENCE_OF
+		|| $$->expr_type == ASN_CONSTR_SET_OF) {
+			ASSIGN_INNER_CONSTRAINTS(TQ_FIRST(&($$->members)), $2);
+		} else if($$->constraints) {
 			asn1p_constraint_free($2);
-		else
+		} else {
 			$$->constraints = $2;
+		}
 	}
 	| Tag optTag UntaggedType {
 		if(tag_around(&$2.tag, &$1)) YYABORT;
@@ -3467,6 +3480,12 @@ Marker:
 		checkmem($$.default_value);
 	}
 	| TOK_DEFAULT OpenTypeValueType ':' TypedValue {
+		memset(&$$, 0, sizeof($$));
+		$$.flags = EM_DEFAULT;
+		$$.default_value = open_type_value($2, $4);
+		checkmem($$.default_value);
+	}
+	| TOK_DEFAULT SelectionType ':' TypedValue {
 		memset(&$$, 0, sizeof($$));
 		$$.flags = EM_DEFAULT;
 		$$.default_value = open_type_value($2, $4);

@@ -43,6 +43,9 @@ extern const char *go_conv_ir_member_label(const void *m);
 conv_ioc_row *g_go_conv_iocs = NULL;
 int g_go_conv_n_iocs = 0;
 static int g_conv_cap_iocs = 0;
+static conv_ioc_row *g_conv_bare = NULL;   /* spec_cid, id, id_pred only */
+int g_go_conv_n_bare = 0;
+static int g_conv_cap_bare = 0;
 
 conv_null_alt *g_go_conv_nullalts = NULL;
 int g_go_conv_n_nullalts = 0;
@@ -538,6 +541,32 @@ go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
     r->id_pred = id_pred ? go_cstrdup(id_pred) : NULL;
 }
 
+void
+go_conv_record_ioc_bare_row(const char *spec_cid, int64_t id,
+                            const char *id_pred) {
+    if(g_go_conv_n_bare + 1 > g_conv_cap_bare) {
+        int nc = g_conv_cap_bare ? g_conv_cap_bare * 2 : 16;
+        conv_ioc_row *nr = realloc(g_conv_bare, (size_t)nc * sizeof(*nr));
+        if(!nr) { conv_failed_set(); return; }
+        g_conv_bare = nr;
+        g_conv_cap_bare = nc;
+    }
+    conv_ioc_row *r = &g_conv_bare[g_go_conv_n_bare++];
+    memset(r, 0, sizeof(*r));
+    r->spec_cid = cid_dup(spec_cid);
+    r->id = id;
+    r->id_pred = id_pred ? go_cstrdup(id_pred) : NULL;
+}
+
+int
+go_conv_ioc_add_bare_rows(const char *spec_cid, const conv_ioc_row **rows,
+                          int nrows) {
+    for(int i = 0; i < g_go_conv_n_bare; i++)
+        if(go_conv_cid_eq(g_conv_bare[i].spec_cid, spec_cid))
+            rows[nrows++] = &g_conv_bare[i];
+    return nrows;
+}
+
 /* The id member of the row recorded last is of a defined type: a value of the
  * class field is converted to it */
 void
@@ -631,6 +660,7 @@ go_conv_record_wide_integer(const char *cid) {
 void
 go_conv_reset(void) {
     g_go_conv_n_iocs = 0;
+    g_go_conv_n_bare = 0;
     g_go_conv_n_nullalts = 0;
     gsmap_free(&g_nullalt_ix);
     g_nullalts_indexed = 0;

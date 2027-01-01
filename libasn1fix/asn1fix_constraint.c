@@ -1547,6 +1547,115 @@ drop_same_values(asn1p_constraint_t *ct, int integers) {
 	flatten_union(ct, integers);
 }
 
+/*
+ * "MIN<.." and "..<MAX" in FROM leave out the lowest or highest character of
+ * the parent type (X.680 51.4.4, 51.4.3): write the next one in their place.
+ * A closed MIN or MAX needs nothing, as the parent's constraint applies too,
+ * except MAX of BMPString and UniversalString, whose last character is not the
+ * last of the 16 or 32 bits of their encoding (X.691 30.5).
+ */
+static void
+close_open_ends(asn1p_constraint_t *ct, const asn1p_constraint_t *parent,
+		asn1p_expr_type_e type, int in_from) {
+	int wide = type == ASN_STRING_UTF8String
+		|| type == ASN_STRING_BMPString
+		|| type == ASN_STRING_UniversalString;
+	/* the alphabet of the type itself, as pairs of ends */
+	asn1cnst_range_t *alphabet;
+	asn1c_integer_t def[32], lo, hi, next, prev, *iv = 0;
+	const asn1c_integer_t *a = def;
+	int lopen, ropen, top, k;
+	size_t n = 1;
+	unsigned int i;
+
+	if(!ct) return;
+	if(ct->type == ACT_CT_FROM) in_from = 1;
+	for(i = 0; i < ct->el_count; i++)
+		close_open_ends(ct->elements[i], parent, type, in_from);
+
+	lopen = (ct->type == ACT_EL_LLRANGE || ct->type == ACT_EL_ULRANGE)
+		&& ct->range_start && ct->range_start->type == ATV_MIN;
+	ropen = (ct->type == ACT_EL_RLRANGE || ct->type == ACT_EL_ULRANGE)
+		&& ct->range_stop && ct->range_stop->type == ATV_MAX;
+	top = !ropen && (type == ASN_STRING_BMPString
+		|| type == ASN_STRING_UniversalString)
+		&& ct->range_stop && ct->range_stop->type == ATV_MAX;
+	if(!in_from || (!lopen && !ropen && !top)) return;
+
+	/* that of UniversalString goes no further than that of UTF8String */
+	alphabet = asn1constraint_default_alphabet(
+		type == ASN_STRING_UniversalString
+		? ASN_STRING_UTF8String : type);
+	if(!alphabet) return;
+	def[0] = alphabet->left.value;
+	def[1] = alphabet->right.value;
+	for(k = 0; k < alphabet->el_count && k < 16; k++) {
+		def[2 * k] = alphabet->elements[k]->left.value;
+		def[2 * k + 1] = alphabet->elements[k]->right.value;
+		n = k + 1;
+	}
+	if(parent) {
+		size_t m = 0;
+		if(asn1constraint_alphabet_intervals(parent, wide, a[2 * n - 1],
+				&iv, &m) > 0 && m) {
+			a = iv;
+			n = m;
+		}
+	}
+	lo = a[0];
+	hi = a[2 * n - 1];
+	next = a[1] > lo || n < 2 ? lo + 1 : a[2];
+	prev = a[2 * n - 2] < hi || n < 2 ? hi - 1 : a[2 * n - 3];
+	free(iv);
+
+	if(top) {
+		ct->range_stop->type = ATV_QUADRUPLE;
+		ct->range_stop->value.v_integer = hi;
+	}
+	if(lopen) {
+		ct->range_start->type = wide ? ATV_QUADRUPLE : ATV_TUPLE;
+		ct->range_start->value.v_integer = next;
+		ct->type = ct->type == ACT_EL_ULRANGE
+			? ACT_EL_RLRANGE : ACT_EL_RANGE;
+	}
+	if(ropen) {
+		ct->range_stop->type = wide ? ATV_QUADRUPLE : ATV_TUPLE;
+		ct->range_stop->value.v_integer = prev;
+		ct->type = ct->type == ACT_EL_RLRANGE
+			? ACT_EL_RANGE : ACT_EL_LLRANGE;
+	}
+}
+
+/*
+ * close_open_ends() for the constraints of a type or an inner one: each of a
+ * serial application has the ones before it as part of its parent (X.680 49.6).
+ */
+int
+asn1f_close_open_ends(asn1p_constraint_t *ct, asn1p_constraint_t *parent,
+		asn1p_expr_type_e type) {
+	asn1p_constraint_t before, **list;
+	unsigned int i, n = 0;
+
+	if(!ct || !asn1f_takes_from_range(type)) return 0;
+	if(ct->type != ACT_CA_SET) {
+		close_open_ends(ct, parent, type, 0);
+		return 0;
+	}
+	list = calloc(ct->el_count + 1, sizeof(*list));
+	if(!list) return -1;
+	if(parent) list[n++] = parent;
+	memset(&before, 0, sizeof(before));
+	before.type = ACT_CA_SET;
+	before.elements = list;
+	for(i = 0; i < ct->el_count; i++) {
+		before.el_count = n;
+		close_open_ends(ct->elements[i], n ? &before : 0, type, 0);
+		list[n++] = ct->elements[i];
+	}
+	free(list);
+	return 0;
+}
+
 int
 asn1constraint_pullup(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -1701,6 +1810,9 @@ constraint_pullup(arg_t *arg) {
 
 	ct_expr = asn1p_constraint_clone(ct_expr);
 	assert(ct_expr);
+	if(top_parent
+	   && asn1f_close_open_ends(ct_expr, ct_parent, top_parent->expr_type))
+		return -1;
 
 	/*
 	 * Now we have a set of current expression's constraints,
@@ -1883,8 +1995,8 @@ first_report(const arg_t *arg, int lineno, const char *text) {
  * type" (X.681 14.8). A name which is not defined is an error; what cannot be
  * told is accepted.
  */
-int
-asn1f_check_open_type_value(arg_t *arg, const asn1p_value_t *v, int lineno) {
+static int
+open_type_value_kind(arg_t *arg, const asn1p_value_t *v, int lineno) {
 	asn1p_expr_t *type = v->value.open_type.type->value.v_type;
 	const asn1p_value_t *value = v->value.open_type.value;
 	int depth;
@@ -1936,6 +2048,16 @@ asn1f_check_open_type_value(arg_t *arg, const asn1p_value_t *v, int lineno) {
 		}
 	}
 	return 0;
+}
+
+int
+asn1f_check_open_type_value(arg_t *arg, const asn1p_value_t *v, int lineno) {
+	const asn1p_value_t *value = v->value.open_type.value;
+
+	if(open_type_value_kind(arg, v, lineno)) return -1;
+	if(value->type == ATV_OPEN_TYPE) return 0;	/* checked by now */
+	return asn1f_check_typed_value(
+		arg, v->value.open_type.type->value.v_type, value, lineno);
 }
 
 static void
@@ -2112,6 +2234,126 @@ asn1f_check_exceptions(arg_t *arg) {
 }
 
 /*
+ * X.680 41.8: "{1,2}" (Tuple) and "{0,0,1,2}" (Quadruple) write one character
+ * of a string. The same text is a list of numbers of a SEQUENCE OF or SET OF
+ * type; for these other types it is no value at all. A Tuple is for IA5String
+ * only, a Quadruple for UniversalString, UTF8String and BMPString only.
+ */
+static int
+tuple_of_no_value(asn1p_expr_type_e etype, const asn1p_value_t *v) {
+	if(v->type != ATV_TUPLE && v->type != ATV_QUADRUPLE)
+		return 0;
+	switch(etype) {
+	case ASN_BASIC_BOOLEAN:
+	case ASN_BASIC_NULL:
+	case ASN_BASIC_INTEGER:
+	case ASN_BASIC_ENUMERATED:
+	case ASN_BASIC_REAL:
+	case ASN_BASIC_BIT_STRING:
+	case ASN_BASIC_OCTET_STRING:
+	case ASN_BASIC_OBJECT_IDENTIFIER:
+	case ASN_BASIC_RELATIVE_OID:
+	case ASN_BASIC_UTCTime:
+	case ASN_BASIC_GeneralizedTime:
+	case ASN_CONSTR_SEQUENCE:
+	case ASN_CONSTR_SET:
+	case ASN_CONSTR_CHOICE:
+		return 1;
+	case ASN_STRING_ObjectDescriptor:
+		return 1;
+	default:
+		if(etype & ASN_STRING_MASK) {
+			if(v->type == ATV_TUPLE)
+				return etype != ASN_STRING_IA5String;
+			return etype != ASN_STRING_UniversalString
+				&& etype != ASN_STRING_UTF8String
+				&& etype != ASN_STRING_BMPString;
+		}
+		return asn1f_time_kind(etype) >= 0;
+	}
+}
+
+static int
+refuse_tuple(arg_t *arg, int lineno, asn1p_expr_type_e etype,
+		const asn1p_value_t *v) {
+	const char *text = asn1f_printable_value(
+		(asn1p_value_t *)(uintptr_t)v);
+	if(!first_report(arg, lineno, text))
+		return -1;
+	if((etype & ASN_STRING_MASK) || etype == ASN_STRING_ObjectDescriptor)
+		FATAL("Value %s at line %d is not a value of %s: a %s is for "
+		      "%s only (X.680 41.8)", text, lineno,
+		      ASN_EXPR_TYPE2STR(etype),
+		      v->type == ATV_TUPLE ? "Tuple" : "Quadruple",
+		      v->type == ATV_TUPLE ? "IA5String"
+		      : "UniversalString, UTF8String and BMPString");
+	else {
+		const asn1p_expr_t *of = arg->expr->Identifier
+			? 0 : arg->expr->parent_expr;
+		const char *kw = of && of->expr_type == ASN_CONSTR_SET_OF
+			? "SET OF" : of && of->expr_type == ASN_CONSTR_SEQUENCE_OF
+			? "SEQUENCE OF" : 0;
+		char hint[160] = "";
+		/* a list written for the SET OF / SEQUENCE OF itself */
+		if(kw)
+			snprintf(hint, sizeof(hint), " (a constraint written "
+				 "after \"%s %s\" applies to %s, X.680 51.2)",
+				 kw, ASN_EXPR_TYPE2STR(etype),
+				 ASN_EXPR_TYPE2STR(etype));
+		FATAL("Value %s is not a value of %s at line %d: a %s is a "
+		      "character of a string (X.680 41.8, 51.2.2)%s", text,
+		      ASN_EXPR_TYPE2STR(etype), lineno,
+		      v->type == ATV_TUPLE ? "Tuple" : "Quadruple", hint);
+	}
+	return -1;
+}
+
+/* The numbers of a SIZE constraint are INTEGER values (X.680 51.5) */
+static int
+check_size_tuples(arg_t *arg, const asn1p_constraint_t *ct) {
+	const asn1p_value_t *v[3] = { 0, 0, 0 };
+	const asn1p_expr_t *e;
+	unsigned int i;
+
+	v[0] = ct->value;
+	v[1] = ct->range_start;
+	v[2] = ct->range_stop;
+	for(e = arg->expr; e; e = e->parent_expr)
+		if(e->lhs_params && e->spec_index < 0) return 0;
+	for(i = 0; i < 3; i++)
+		if(v[i] && tuple_of_no_value(ASN_BASIC_INTEGER, v[i]))
+			return refuse_tuple(arg, ct->_lineno,
+				ASN_BASIC_INTEGER, v[i]);
+	return 0;
+}
+
+/*
+ * The characters and range ends of a FROM constraint are values of the string
+ * type too (X.680 51.7), with the notations of that type only (41.8).
+ */
+static int
+check_from_tuples(arg_t *arg, const asn1p_constraint_t *ct,
+		asn1p_expr_type_e etype) {
+	const asn1p_value_t *v[3] = { 0, 0, 0 };
+	const asn1p_expr_t *e;
+	unsigned int i;
+
+	if(!(etype & ASN_STRING_MASK) && etype != ASN_STRING_ObjectDescriptor)
+		return 0;
+	v[0] = ct->value;
+	v[1] = ct->range_start;
+	v[2] = ct->range_stop;
+	for(e = arg->expr; e; e = e->parent_expr)
+		if(e->lhs_params && e->spec_index < 0) return 0;
+	for(i = 0; i < 3; i++)
+		if(v[i] && tuple_of_no_value(etype, v[i]))
+			return refuse_tuple(arg, ct->_lineno, etype, v[i]);
+	for(i = 0; i < ct->el_count; i++)
+		if(check_from_tuples(arg, ct->elements[i], etype)) return -1;
+	return 0;
+}
+
+/*
  * The values of a single value or a range constraint of the type `etype`.
  * A parameterized definition is not judged (its names may be its parameters);
  * its instances are, with the actual parameters in their places.
@@ -2132,7 +2374,23 @@ check_value_kinds(arg_t *arg, const asn1p_constraint_t *ct,
 	}
 	for(e = arg->expr; e; e = e->parent_expr)
 		if(e->lhs_params && e->spec_index < 0) return 0;
+	/*
+	 * Only within FROM (X.680 51.4.2, Table 11). A value set is not judged
+	 * here but where a type constraint takes its values: in FROM (V) they
+	 * are a permitted alphabet.
+	 */
+	if(v[1] && (etype & ASN_STRING_MASK)
+	   && arg->expr->meta_type != AMT_VALUESET) {
+		if(first_report(arg, ct->_lineno, "range of a string"))
+			FATAL("A value range at line %d is not applicable to %s: "
+			      "it is for the characters of a FROM constraint only "
+			      "(X.680 51.4.2)", ct->_lineno,
+			      ASN_EXPR_TYPE2STR(etype));
+		return -1;
+	}
 	for(i = 0; i < 3; i++) {
+		if(v[i] && tuple_of_no_value(etype, v[i]))
+			return refuse_tuple(arg, ct->_lineno, etype, v[i]);
 		if(!v[i] || asn1f_value_of_kind(arg, etype, v[i])) continue;
 		/*
 		 * Written directly, these are refused by the check of the
@@ -2161,6 +2419,49 @@ check_value_kinds(arg_t *arg, const asn1p_constraint_t *ct,
 	return 0;
 }
 
+/*
+ * WITH COMPONENT is for SEQUENCE OF and SET OF (X.680 51.8.4); the inner
+ * constraint of REAL is WITH COMPONENTS (21.5).
+ */
+/* The name of the type, or of the one which an unnamed element is in */
+static const char *
+owner_of(const asn1p_expr_t *e) {
+	while(e && !e->Identifier) e = e->parent_expr;
+	return e ? e->Identifier : "?";
+}
+
+static int
+refuse_real_wcomp(arg_t *arg, const asn1p_constraint_t *ct,
+		asn1p_expr_type_e etype) {
+	unsigned int i;
+
+	if(etype != ASN_BASIC_REAL) return 0;
+	/* its components are those of the associated type (X.680 21.5) */
+	for(i = 0; ct->type == ACT_CT_WCOMPS && i < ct->el_count; i++) {
+		const asn1p_value_t *v = ct->elements[i]->value;
+		const char *name;
+		if(!v || v->type != ATV_REFERENCED) continue;
+		name = asn1p_ref_string(v->value.reference);
+		if(!strcmp(name, "mantissa") || !strcmp(name, "base")
+		   || !strcmp(name, "exponent"))
+			continue;
+		if(first_report(arg, ct->_lineno, name))
+			FATAL("%s at line %d: \"%s\" is no component of REAL, "
+			      "which has mantissa, base and exponent "
+			      "(X.680 21.5)", owner_of(arg->expr),
+			      ct->_lineno, name);
+		return -1;
+	}
+	if(ct->type != ACT_CT_WCOMP)
+		return 0;
+	if(first_report(arg, ct->_lineno, "WITH COMPONENT"))
+		FATAL("%s at line %d: WITH COMPONENT is applied to REAL, "
+		      "but only a SEQUENCE OF or SET OF has an inner type; "
+		      "REAL takes WITH COMPONENTS (X.680 51.8.4)",
+		      owner_of(arg->expr), ct->_lineno);
+	return -1;
+}
+
 /* check_value_kinds() of the values written in a constraint left unresolved */
 static int
 check_written_kinds(arg_t *arg, const asn1p_constraint_t *ct,
@@ -2168,9 +2469,11 @@ check_written_kinds(arg_t *arg, const asn1p_constraint_t *ct,
 	unsigned int i;
 	int rvalue = 0;
 
+	if(ct && ct->type == ACT_CT_FROM)
+		return check_from_tuples(arg, ct, etype);
+	if(ct && refuse_real_wcomp(arg, ct, etype)) return -1;
 	if(!ct || ct->type == ACT_CT_WCOMP || ct->type == ACT_CT_WCOMPS
-	   || ct->type == ACT_CT_SIZE || ct->type == ACT_CT_FROM
-	   || ct->type == ACT_CA_CRC)
+	   || ct->type == ACT_CT_SIZE || ct->type == ACT_CA_CRC)
 		return 0;
 	if(check_value_kinds(arg, ct, etype)) rvalue = -1;
 	for(i = 0; i < ct->el_count; i++)
@@ -2390,6 +2693,7 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 						rvalue = -1;
 			}
 		}
+		if(refuse_real_wcomp(arg, ct, etype)) rvalue = -1;
 		return rvalue;
 	case ACT_CA_CRC:
 		return 0;
@@ -2491,6 +2795,14 @@ asn1constraint_resolve(arg_t *arg, asn1p_constraint_t *ct, asn1p_expr_type_e ety
 	/* Values in SIZE and FROM are not of this type */
 	if(!effective_type) {
 		ret = check_value_kinds(arg, ct, etype);
+		RET2RVAL(ret, rvalue);
+	}
+	if(ct->type == ACT_CT_FROM) {
+		ret = check_from_tuples(arg, ct, etype);
+		RET2RVAL(ret, rvalue);
+	}
+	if(effective_type == ACT_CT_SIZE) {
+		ret = check_size_tuples(arg, ct);
 		RET2RVAL(ret, rvalue);
 	}
 	if((etype & ASN_STRING_MASK) && effective_type != ACT_CT_SIZE
@@ -2785,6 +3097,13 @@ constraint_type_resolve(arg_t *arg, asn1p_constraint_t *ct,
             int is_vs = arg->expr->meta_type == AMT_VALUESET;
             if(is_vs && (arg->expr->_mark & TM_BROKEN)) return -1;
             gov = asn1f_find_terminal_type(arg, arg->expr);
+            /* "obj.&o", "Set.&Os" in an object set (X.681 12.10, 15):
+             * read with the set, no name of a value or a type */
+            if(gov && gov->meta_type == AMT_OBJECTCLASS) {
+                const asn1p_ref_t *r = get_reference_from(ct);
+                for(size_t i = 1; i < r->comp_count && i <= 2; i++)
+                    if(r->components[i].name[0] == '&') return 0;
+            }
             kind = (gov && gov->meta_type != AMT_OBJECTCLASS
                     && (is_vs || !arg->expr->ioc_table))
                    ? asn1f_ref_names_object_or_set(arg, get_reference_from(ct))
@@ -3464,6 +3783,44 @@ names_values_only(const asn1p_constraint_t *ct, int *named) {
 }
 
 /*
+ * A range of the inner constraint `child` which is refused, with its message:
+ * the code which makes the checks would only leave that check out.
+ */
+static int
+inner_range_refused(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_type_e etype,
+		    asn1p_constraint_t *child) {
+	static const enum asn1p_constraint_type_e types[] = {
+		ACT_EL_RANGE, ACT_CT_SIZE, ACT_CT_FROM };
+	asn1p_constraint_t *ct;
+	unsigned int i;
+	int refused = 0;
+
+	/* MIN<.. and ..<MAX end where the type of the component does */
+	if(!comp->combined_constraints && comp->expr_type == A1TC_REFERENCE) {
+		arg->expr = comp;
+		if(asn1constraint_pullup(arg))
+			return 0;	/* Reported where the type is read */
+	}
+	ct = asn1p_constraint_clone(child);
+	if(!ct || asn1f_close_open_ends(ct, comp->combined_constraints, etype)) {
+		asn1p_constraint_free(ct);
+		return -1;
+	}
+	for(i = 0; i < sizeof(types) / sizeof(types[0]) && !refused; i++) {
+		asn1cnst_range_t *r;
+		errno = 0;
+		r = asn1constraint_compute_constraint_range(comp->Identifier,
+			etype, ct, types[i], 0, 0, CPR_noflags);
+		if(r)
+			asn1constraint_range_free(r);
+		else if(errno == EPERM)
+			refused = -1;
+	}
+	asn1p_constraint_free(ct);
+	return refused;
+}
+
+/*
  * Resolve and validate the constraint `child` of the inner type `comp`.
  */
 static int
@@ -3502,6 +3859,10 @@ inner_child_there(arg_t *carg, asn1p_expr_t *comp, asn1p_constraint_t *child,
 	RET2RVAL(ret, rvalue);
 	if(rvalue) return rvalue;
 
+	if(report && inner_range_refused(carg, comp, cterm->expr_type, child))
+		return -1;
+	carg->expr = comp;
+
 	/* The notations of the values of a time type (X.680 38, 51.11, 51.12) */
 	if(report && asn1f_time_kind(cterm->expr_type) >= 0
 	   && asn1f_time_check_constraint(carg, child, cterm->expr_type))
@@ -3538,7 +3899,7 @@ static int
 inner_apply(arg_t *arg, asn1p_expr_t *comp, asn1p_expr_t *terminal,
 	    asn1p_constraint_t *ct, int report) {
 	asn1p_expr_type_e t = terminal->expr_type;
-	const char *who = arg->expr->Identifier ? arg->expr->Identifier : "?";
+	const char *who = owner_of(arg->expr);
 	unsigned int i;
 	int rvalue = 0;
 	int full = 0;
@@ -3732,17 +4093,26 @@ range_is_empty(asn1p_expr_t *comp, asn1p_expr_type_e etype,
 		ACT_EL_RANGE, ACT_CT_SIZE, ACT_CT_FROM };
 	unsigned int i;
 
+	asn1p_constraint_t *closed = asn1p_constraint_clone(ct);
+	int result = 0;
+
+	if(!closed || asn1f_close_open_ends(closed, comp->combined_constraints,
+					    etype)) {
+		asn1p_constraint_free(closed);
+		return 0;
+	}
 	for(i = 0; i < sizeof(test_types) / sizeof(test_types[0]); i++) {
 		asn1cnst_range_t *r = asn1constraint_compute_constraint_range(
-			comp->Identifier, etype, ct, test_types[i],
+			comp->Identifier, etype, closed, test_types[i],
 			0, 0, CPR_noflags);
 		if(r) {
 			int empty = r->empty_constraint;
 			asn1constraint_range_free(r);
-			if(empty) return 1;
+			if(empty) { result = 1; break; }
 		}
 	}
-	return 0;
+	asn1p_constraint_free(closed);
+	return result;
 }
 
 static int

@@ -1,0 +1,50 @@
+
+-- .OK: Everything is fine
+
+-- Information from objects through object and object set fields
+-- (X.681 15): the objects are those which the link fields lead to.
+
+ModuleTest2812ObjectsByLinks
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2812 }
+	DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+ERR ::= CLASS { &code INTEGER UNIQUE, &Par OPTIONAL, &Vals INTEGER OPTIONAL }
+	WITH SYNTAX { CODE &code [PAR &Par] [VALS &Vals] }
+OP ::= CLASS { &id INTEGER UNIQUE, &err ERR DEFAULT e3, &Errs ERR OPTIONAL,
+		&Linked OP OPTIONAL }
+	WITH SYNTAX { ID &id [ERR &err] [ERRS &Errs] [LINKED &Linked] }
+
+e1 ERR ::= { CODE 1 PAR BOOLEAN VALS {10|11} }
+e2 ERR ::= { CODE 2 PAR INTEGER VALS {20} }
+e3 ERR ::= { CODE 3 PAR NULL }
+
+o1 OP ::= { ID 1 ERR e1 ERRS {e1|e2} }
+o2 OP ::= { ID 2 ERRS {e3} LINKED {o1} }
+o3 OP ::= { ID 3 ERR o1.&err ERRS {o2.&Errs} }
+Ops OP ::= { o1 | o2 }
+Ext OP ::= { o1, ... }
+
+Linked ERR ::= { o2.&Linked.&Errs }
+All ERR ::= { Ops.&Errs }
+Open ERR ::= { Ext.&Errs }
+One ERR ::= { o3.&err }
+
+Closed ::= SEQUENCE { i ERR.&code ({All}), v ERR.&Par ({All}{@i}) }
+Two ::= SEQUENCE { i ERR.&code ({Linked}), v ERR.&Par ({Linked}{@i}) }
+Extensible ::= SEQUENCE { i ERR.&code ({Open}), v ERR.&Par ({Open}{@i}) }
+
+P{ERR:S} ::= SEQUENCE { i ERR.&code ({S}), v ERR.&Par ({S}{@i}) }
+Q{OP:S} ::= SEQUENCE { i ERR.&code ({S.&err}) }
+Param ::= P{{o1.&Errs}}
+Param2 ::= Q{{Ops}}
+
+Values ::= SEQUENCE {
+	a ERR.&code ({One}),
+	b Ops.&Errs.&code,
+	c o1.&Errs.&Vals,
+	d o2.&Linked.&err.&code,
+	e INTEGER DEFAULT o3.&err.&code
+}
+
+END

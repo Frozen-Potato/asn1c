@@ -1,0 +1,26 @@
+
+-- OK: Everything is fine
+
+-- MIN and MAX as ends of a range in a permitted alphabet are the lowest and
+-- highest character of the parent type (X.680 51.4.4).
+
+ModuleFromMinMax
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2844 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Letters ::= IA5String (FROM ("a".."f"))
+
+	T ::= SEQUENCE {
+		ia5	IA5String (FROM (MIN.."z")),
+		visible	VisibleString (FROM ("x"..MAX)),
+		numeric	NumericString (FROM (MIN<..<MAX)),
+		printable	PrintableString (FROM (MIN..MAX)),
+		bmp	BMPString (FROM (MIN<.."z")),
+		universal	UniversalString (FROM ("a"..MAX)),
+		utf8	UTF8String (FROM (MIN.."z")),
+		sub	Letters (FROM (MIN<.."c"))
+	}
+
+END

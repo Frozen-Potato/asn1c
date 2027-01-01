@@ -10,8 +10,6 @@
 #include <Literal.h>
 #include <Referenced.h>
 #include <Single.h>
-#include <UnknownExcepted.h>
-#include <UnknownUnion.h>
 
 static int
 allows(const asn_TYPE_descriptor_t *td, const char *text) {
@@ -39,8 +37,6 @@ main(void) {
     assert(allows(&asn_DEF_Extra, "1") && allows(&asn_DEF_Extra, "2"));
     assert(!allows(&asn_DEF_Extra, "3"));
     assert(allows(&asn_DEF_AllExcepted, "abd") && !allows(&asn_DEF_AllExcepted, "abc"));
-    assert(allows(&asn_DEF_UnknownExcepted, "unknown"));
-    assert(allows(&asn_DEF_UnknownUnion, "unknown"));
     puts("PASS: generated CharacterStringList value and alphabet constraints");
     return 0;
 }

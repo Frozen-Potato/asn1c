@@ -1,0 +1,11 @@
+
+-- SE: a name in a list of characters is defined nowhere (X.680 14.4).
+
+ModuleUndefinedCharlist DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+UnknownExcepted ::= UTF8String (ALL EXCEPT ({ "a", missing }))
+UnknownUnion ::= UTF8String ({ "ok" } | ({ "a", missing }))
+T ::= IA5String ({ undefinedname, "b" })
+Y{UTF8String:p} ::= UTF8String ("ok" | ({ p, missing }))
+
+END

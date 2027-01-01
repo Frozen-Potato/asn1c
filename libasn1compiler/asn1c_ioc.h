@@ -11,6 +11,9 @@ typedef struct asn1c_ioc_table_and_objset_s {
     int fatal_error; /* if ioct == NULL then specifies error or 0. */
 } asn1c_ioc_table_and_objset_t;
 
+/* The object set which has the columns of the link fields a type names */
+asn1p_expr_t *asn1c_path_set(arg_t *arg, asn1p_expr_t *holder,
+			     asn1p_expr_t *set);
 asn1c_ioc_table_and_objset_t asn1c_get_ioc_table(arg_t *arg);
 asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_c(arg_t *arg);
 asn1c_ioc_table_and_objset_t asn1c_get_ioc_table_open(arg_t *arg,

@@ -7,6 +7,10 @@
 struct asn1p_expr_s;	/* Forward declaration */
 
 typedef struct asn1p_ioc_row_s {
+	/* the next object with the same values but other objects in its
+	 * object or object set fields: another object (X.681 13.4). The
+	 * tables hold the first, whose values are those of all. */
+	struct asn1p_ioc_row_s *twin;
 	struct asn1p_ioc_cell_s {
 		struct asn1p_expr_s *field;	/* may never be NULL */
 		struct asn1p_expr_s *value;	/* may be left uninitialized */
@@ -16,14 +20,33 @@ typedef struct asn1p_ioc_row_s {
 		char *setting;	/* The text of the settings of a variable-type
 				 * value field, '\1' between them, to be
 				 * checked against the type (X.681 11.8) */
+		/* The settings of an object or object set field, each with the
+		 * module whose names it is written in (X.681 15) */
+		struct asn1p_ioc_link_s {
+			struct asn1p_module_s *module;
+			char *text;
+			struct asn1p_ioc_link_s *next;
+		} *links;
+		int key;	/* A UNIQUE field whose values repeat, each in
+				 * several rows of a table with link fields */
 	} *column;
 	size_t columns;
+	int open;	/* A row of an extensible linked set (X.681 12.5) */
 } asn1p_ioc_row_t;
 
 asn1p_ioc_row_t *asn1p_ioc_row_new(struct asn1p_expr_s *oclass);
 asn1p_ioc_row_t *asn1p_ioc_row_clone(asn1p_ioc_row_t *src);
 size_t asn1p_ioc_row_max_identifier_length(asn1p_ioc_row_t *);
 void asn1p_ioc_row_delete(asn1p_ioc_row_t *);
+/* Add a link setting, once */
+void asn1p_ioc_cell_add_link(struct asn1p_ioc_cell_s *,
+		struct asn1p_module_s *, const char *text);
+/* Whether the two have the same link settings, as written */
+int asn1p_ioc_row_same_links(const asn1p_ioc_row_t *,
+		const asn1p_ioc_row_t *);
+/* The objects of "from" join those of "to", a row with the same values */
+void asn1p_ioc_row_add_objects(asn1p_ioc_row_t *to,
+		const asn1p_ioc_row_t *from);
 
 typedef struct asn1p_ioc_table_s {
     asn1p_ioc_row_t **row;

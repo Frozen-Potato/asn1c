@@ -26,6 +26,21 @@ int asn1f_object_set_is_arithmetic(arg_t *arg, const asn1p_constraint_t *ct);
  */
 int asn1f_ref_names_object_or_set(arg_t *arg, const asn1p_ref_t *ref);
 
+/* The objects which "obj.&o", "Set.&Os" lead to (X.681 15) */
+asn1p_ioc_table_t *asn1f_linked_objects(arg_t *arg, asn1p_expr_t *set,
+		const asn1p_ref_t *ref, asn1p_expr_t *source,
+		asn1p_expr_t *actuals, size_t end, int line,
+		asn1p_expr_t **cls);
+
+/* The class of the link field "name" of the class eclass, or NULL */
+asn1p_expr_t *asn1f_link_class(arg_t *arg, asn1p_expr_t *eclass,
+		const char *name, asn1p_expr_t **field);
+
+/* The objects in the link field "name" of one row (X.681 13.4) */
+asn1p_ioc_table_t *asn1f_row_link_table(arg_t *arg, asn1p_expr_t *set,
+		asn1p_expr_t *eclass, asn1p_ioc_row_t *row, const char *name,
+		int line, asn1p_expr_t **cls);
+
 /* Make the object set expressions of table constraints into sets. */
 int asn1f_hoist_table_object_sets(arg_t *arg);
 int asn1f_resolve_parameterized_sets(arg_t *arg);
@@ -55,10 +70,13 @@ int asn1f_unique_values_same(arg_t *arg, asn1p_expr_t *field, asn1p_expr_t *a,
 /* Non-zero when v, a value of the type, is surely none of the union */
 int asn1f_value_is_none_of(arg_t *arg, asn1p_expr_t *type,
                            const asn1p_value_t *v,
-                           const asn1p_constraint_t *values);
+                           const asn1p_constraint_t *values, int all);
 
 /* The names of parameterized definitions are their module's (X.680 14.4) */
 int asn1f_check_body_names(arg_t *arg);
+int asn1f_all_modules_there(arg_t *arg);
+int asn1f_tell_held_names(arg_t *arg, int refused_already);
+asn1p_expr_t *_asn1f_symbol_class(arg_t *arg, asn1p_expr_t *sym);
 
 /* Warns of names which an instance takes from the module using def */
 void asn1f_tell_body_names(arg_t *arg, asn1p_expr_t *def,

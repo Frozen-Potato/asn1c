@@ -643,6 +643,76 @@ asn1c_get_ioc_table_from_objset(arg_t *arg, const asn1p_ref_t *objset_ref, asn1p
     return ioc_tao;
 }
 
+/* "CL.&o.&x", a column behind a link field (X.681 13.2 b) */
+static int
+is_path_ref(const asn1p_expr_t *e) {
+    return e->expr_type == A1TC_REFERENCE && e->reference
+           && e->reference->comp_count == 2
+           && e->reference->components[1].name[0] == '&'
+           && strchr(e->reference->components[1].name, '.');
+}
+
+#define PATH_NAMES 32
+
+struct path_use {
+    const char *name[PATH_NAMES];
+    size_t count;
+    const asn1p_ref_t *ref;
+};
+
+/* Collect the names of `e` and of the types in it whose table is `set` */
+static void
+path_use_of(arg_t *arg, asn1p_expr_t *e, const asn1p_expr_t *set,
+            struct path_use *use) {
+    asn1p_expr_t *m;
+    const asn1p_ref_t *ref;
+    size_t i;
+
+    TQ_FOR(m, &(e->members), next)
+        path_use_of(arg, m, set, use);
+    if(!is_path_ref(e)) return;
+    ref = asn1c_get_information_object_set_reference_from_constraint(
+        arg, asn1p_get_component_relation_constraint(e->constraints));
+    if(!ref
+       || WITH_MODULE_NAMESPACE(
+              e->module, expr_ns,
+              asn1f_lookup_symbol_ex(arg->asn, expr_ns, e, ref)) != set)
+        return;
+    for(i = 0; i < use->count; i++)
+        if(!strcmp(use->name[i], e->reference->components[1].name)) return;
+    if(use->count == PATH_NAMES) return;
+    use->name[use->count++] = e->reference->components[1].name;
+    use->ref = e->reference;
+}
+
+/*
+ * The object set which stands for `set` in the type `type`: one with a
+ * column for each "&o.&x" which the type or a type written in it names
+ * (X.681 13.4), or `set` itself when there is none. NULL after an error
+ * message.
+ */
+asn1p_expr_t *
+asn1c_path_set(arg_t *arg, asn1p_expr_t *type, asn1p_expr_t *set) {
+    struct path_use use;
+    asn1p_expr_t *made;
+
+    if(!set || !set->ioc_table) return set;
+    while(type->parent_expr) type = type->parent_expr;
+    for(made = type->path_set; made; made = made->path_set)
+        if(made->path_of == set) return made;
+
+    use.count = 0;
+    path_use_of(arg, type, set, &use);
+    if(!use.count) return set;
+
+    made = asn1f_path_set_ex(arg->asn, set, use.ref, use.name, use.count);
+    if(made) {
+        made->path_set = type->path_set;
+        type->path_set = made;
+    }
+    return made;
+}
+
 /*
  * strict: the open types of the type must all use one object set (the
  * Go backend, which has one table per type); otherwise (the C backend) each
@@ -719,6 +789,8 @@ get_ioc_table(arg_t *arg, int strict) {
         FATAL("Cannot found %s", asn1p_ref_string(objset_ref));
         return failed_ioc_tao;
     }
+    objset = asn1c_path_set(arg, expr, objset);
+    if(!objset) return failed_ioc_tao;
 
     return asn1c_get_ioc_table_from_objset(arg, objset_ref, objset);
 }
@@ -756,6 +828,7 @@ asn1c_get_ioc_table_open_quiet(arg_t *arg, asn1p_expr_t *memb) {
     objset = WITH_MODULE_NAMESPACE(
         arg->expr->module, expr_ns,
         asn1f_lookup_symbol_ex(arg->asn, expr_ns, arg->expr, ref));
+    objset = asn1c_path_set(arg, arg->expr, objset);
     if(!objset || !objset->ioc_table) return res;
     res.ioct = objset->ioc_table;
     res.objset = objset;
@@ -791,6 +864,8 @@ asn1c_get_ioc_table_open(arg_t *arg, asn1p_expr_t *memb) {
         FATAL("Cannot found %s", asn1p_ref_string(ref));
         return failed;
     }
+    objset = asn1c_path_set(arg, arg->expr, objset);
+    if(!objset) return failed;
     return asn1c_get_ioc_table_from_objset(arg, ref, objset);
 }
 
@@ -998,6 +1073,8 @@ asn1c_get_ioc_table_for_member(arg_t *arg, asn1p_expr_t *memb) {
     objset = WITH_MODULE_NAMESPACE(
         arg->expr->module, expr_ns,
         asn1f_lookup_symbol_ex(arg->asn, expr_ns, arg->expr, ref));
+    /* a component of the class itself has the set as it is written */
+    if(is_path_ref(memb)) objset = asn1c_path_set(arg, arg->expr, objset);
     if(!objset || !objset->ioc_table) return safe_ioc_tao;
     if(!asn1c_ioc_table_values_supported(arg, objset->ioc_table))
         return safe_ioc_tao;

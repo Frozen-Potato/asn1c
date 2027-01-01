@@ -336,6 +336,22 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
 	/* before any instance is made of a parameterized definition */
 	if(asn1f_check_body_names(&arg)) fatals++;
 
+	/* its lookups would tell of a missing module before its time */
+	if(asn1f_all_modules_there(&arg)) {
+		TQ_FOR(arg.mod, &asn->modules, mod_next) {
+			asn1p_expr_t *expr;
+			arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
+			TQ_FOR(expr, &arg.mod->members, next) {
+				arg.expr = expr;
+				if(asn1f_recurse_expr(&arg,
+						asn1f_check_table_type))
+					fatals++;
+			}
+			asn1_namespace_free(arg.ns);
+			arg.ns = NULL;
+		}
+	}
+
 	/* "[n]" is "[7]" from here on (X.680 31.2.1) */
 	ret = 0;
 	TQ_FOR(arg.mod, &asn->modules, mod_next) {
@@ -483,6 +499,7 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
         }
     }
     if(asn1f_report_unimported(&arg) == -1) fatals++;
+    if(asn1f_tell_held_names(&arg, fatals)) fatals++;
     asn1f_strip_body_marks(asn);
     asn1f_clear_spec_marks(asn);
     asn1f_mark_instance_name_clashes(asn);
@@ -1193,6 +1210,9 @@ asn1f_fix_module__phase_2(arg_t *arg) {
 		RET2RVAL(ret, rvalue);
 
 		ret = asn1f_recurse_expr(arg, asn1f_check_param_governors);
+		RET2RVAL(ret, rvalue);
+
+		ret = asn1f_recurse_expr(arg, asn1f_check_table_set);
 		RET2RVAL(ret, rvalue);
 
 		ret = asn1f_recurse_expr(arg, asn1f_check_contents_inline_types);
@@ -3832,14 +3852,20 @@ asn1f_check_default_in_subtype_ex(arg_t *arg, const char *param_of,
 			if(list) asn1p_value_free(list);
 		}
 	}
-	/* the single values of OBJECT IDENTIFIER and RELATIVE-OID: a value
-	 * which is certainly none of them (X.680 51.2) */
-	if(!bad && (etype == ASN_BASIC_OBJECT_IDENTIFIER
-		    || etype == ASN_BASIC_RELATIVE_OID)
+	/* the single values of BOOLEAN, OBJECT IDENTIFIER, RELATIVE-OID,
+	 * UTCTime, GeneralizedTime and the constructed types: a value which is
+	 * certainly none of them, the additions listed counted (X.680 51.2,
+	 * 17.14) */
+	if(!bad && (etype == ASN_BASIC_BOOLEAN
+		    || etype == ASN_BASIC_OBJECT_IDENTIFIER
+		    || etype == ASN_BASIC_RELATIVE_OID
+		    || etype == ASN_BASIC_UTCTime
+		    || etype == ASN_BASIC_GeneralizedTime
+		    || is_structured_value(etype))
 	   && expr->combined_constraints && !value_has_dummy_name(expr, dv)
 	   && asn1f_value_is_none_of(arg, expr,
 				     referenced_value(arg, expr->module, dv),
-				     expr->combined_constraints))
+				     expr->combined_constraints, 1))
 		bad = 1;
 	if(bad && comps_wrong && !param_of) {
 		FATAL("The %s %s of \"%s\" at line %d%s is not a value of its type: "
@@ -4088,7 +4114,7 @@ check_value_in_table(arg_t *arg, const asn1p_value_t *v, int is_val) {
 			: 0;
 	/* that check does not compare the values of every type */
 	if(!ret)
-		ret = asn1f_value_is_none_of(arg, expr, v, values);
+		ret = asn1f_value_is_none_of(arg, expr, v, values, 0);
 	asn1p_value_free(tmp.value);
 	asn1p_constraint_free(values);
 	if(ret) {
@@ -4241,6 +4267,58 @@ asn1f_check_default_in_subtype(arg_t *arg) {
 		}
 	}
 	return ret;
+}
+
+/*
+ * The value of "Type : Value" is a value of that type with its constraints
+ * (X.681 14.8): the check of a DEFAULT, on a copy of the written type.
+ * What cannot be judged is accepted.
+ */
+int
+asn1f_check_typed_value(arg_t *arg, const asn1p_expr_t *type,
+			const asn1p_value_t *value, int lineno) {
+	arg_t carg = *arg;
+	asn1p_expr_t *ce;
+	int ret;
+
+	/* an instance which may not exist yet, a selection not yet made */
+	if(type->rhs_pspecs || type->selection) return 0;
+	ce = asn1p_expr_clone((asn1p_expr_t *)(uintptr_t)type, 0);
+	if(!ce) return -1;
+	free(ce->Identifier);
+	ce->Identifier = strdup(arg->expr->Identifier ? arg->expr->Identifier
+						      : "?");
+	asn1p_expr_set_source(ce, arg->mod, lineno);
+	ce->parent_expr = arg->expr->parent_expr;
+	ce->marker.default_value =
+		asn1p_value_clone((asn1p_value_t *)(uintptr_t)value);
+	carg.expr = ce;
+	carg.check_only = 1;
+	/* the alternative of a CHOICE value must be one of it (X.680 29.12) */
+	if(value->type == ATV_CHOICE_IDENTIFIER) {
+		asn1p_expr_t *t = asn1f_find_terminal_type(arg, ce);
+		if(t && t->expr_type == ASN_CONSTR_CHOICE) {
+			int flags = 0, idx = -1;
+			const char *alt = value->value.choice_identifier.identifier;
+			if(alt && !asn1f_inner_component(t, alt, &flags, &idx)) {
+				FATAL("\"%s\" at line %d is not an alternative of "
+				      "the CHOICE (X.680 29.12)", alt, lineno);
+				ce->parent_expr = NULL;
+				asn1p_expr_free(ce);
+				return -1;
+			}
+		}
+	}
+	ret = asn1f_fix_dereference_defaults_ex(&carg, NULL, NULL);
+	if(!ret) ret = asn1f_fix_simple(&carg);
+	/* the element and component types written with it too */
+	if(!ret) ret = asn1f_recurse_expr(&carg, asn1f_resolve_constraints);
+	if(!ret) ret = asn1f_recurse_expr(&carg, asn1f_check_constraints);
+	if(!ret)
+		ret = asn1f_check_default_in_subtype_ex(&carg, NULL, NULL, 0);
+	ce->parent_expr = NULL;
+	asn1p_expr_free(ce);
+	return ret ? -1 : 0;
 }
 
 static const char *
@@ -4782,6 +4860,48 @@ check_constr_valueset_in_subtype(arg_t *arg, asn1p_expr_t *gov_top,
 				 const asn1p_constraint_t *gov_ct,
 				 asn1p_module_t *vs_mod, int lineno,
 				 int check_exc_rhs);
+
+/*
+ * A component of a value whose type is open is written as Type : Value
+ * (X.681 14.6); the Value is one of that Type (14.8). A name or a type which
+ * cannot be told here is accepted.
+ */
+static int
+open_member_value_wrong(arg_t *arg, const asn1p_value_t *parsed,
+			const char *raw, size_t rlen, asn1p_module_t *mod,
+			int lineno) {
+	asn1p_constraint_t *ct = NULL;
+	const asn1p_value_t *v = parsed;
+	const asn1p_expr_t *e, *type;
+	arg_t quiet = *arg;
+	int wrong = 0;
+
+	/* the text of an instance may name dummies (X.683 8) */
+	for(e = arg->expr; e; e = e->parent_expr)
+		if(e->lhs_params || e->spec_index >= 0) return 0;
+	if(!v && raw && rlen > 0) {
+		char *buf = malloc(rlen + 5);
+		if(!buf) return 0;
+		memcpy(buf, "{ ", 2);
+		memcpy(buf + 2, raw, rlen);
+		memcpy(buf + 2 + rlen, "\n}", 3);
+		ct = asn1f_parse_valueset_buf(buf, rlen + 4, mod, lineno);
+		free(buf);
+		v = ct && ct->type == ACT_EL_VALUE ? ct->value : NULL;
+	}
+	if(v && v->type == ATV_OPEN_TYPE) {
+		type = v->value.open_type.type->value.v_type;
+		quiet.eh = _quiet_log;
+		quiet.mod = mod ? mod : arg->mod;
+		quiet.check_only = 1;
+		if(type->expr_type != A1TC_REFERENCE
+		   || asn1f_lookup_symbol(&quiet, NULL, type->reference))
+			wrong = asn1f_check_open_type_value(&quiet, v, lineno)
+				!= 0;
+	}
+	asn1p_constraint_free(ct);
+	return wrong;
+}
 
 static int
 check_comp_val_against_ct(arg_t *arg, asn1p_expr_t *comp,
@@ -6406,6 +6526,10 @@ check_member_value(arg_t *arg, asn1p_expr_t *m, const asn1p_constraint_t *m_ct,
 	if((cterm->expr_type & ASN_STRING_MASK)
 	   && member_string_outside_alphabet(arg, cterm->expr_type, parsed,
 					     raw, rlen, sh, lineno))
+		return 1;
+	if((cterm->expr_type == ASN_TYPE_ANY
+	    || cterm->expr_type == A1TC_CLASSFIELD_TFS)
+	   && open_member_value_wrong(arg, parsed, raw, rlen, vs_mod, lineno))
 		return 1;
 	if((m_ct || (is_time_member(arg, m) && !value_fault_constraints_only))
 	   && check_comp_val_against_ct(arg, m, m_ct,

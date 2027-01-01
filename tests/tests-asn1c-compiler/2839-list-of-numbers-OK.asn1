@@ -1,0 +1,46 @@
+-- OK: Everything is fine
+
+-- X.680 41.8: "{1,2}" and "{0,0,1,2}" are a Tuple and a Quadruple of a
+-- string, and the same text is a list of numbers of a SEQUENCE OF or SET OF
+-- type. The values here must be accepted.
+ModuleListOfNumbers
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2839 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Pair ::= SEQUENCE OF INTEGER
+Four ::= SET OF INTEGER
+Again ::= Pair
+Nested ::= SEQUENCE OF Pair
+
+one Pair ::= {1,2}
+two Four ::= {0,0,1,2}
+
+OneOf ::= Pair ({1,2} | {3})
+Not ::= Again (ALL EXCEPT {0,0,1,2})
+Deep ::= Nested ({ {1,2}, {0,0,1,2} })
+
+CLS ::= CLASS { &list Pair }
+obj CLS ::= { &list {1,2} }
+
+Use{Pair:p} ::= SEQUENCE { x Pair DEFAULT p }
+
+Holder ::= SEQUENCE {
+	a	Pair DEFAULT {1,2},
+	b	Four DEFAULT two,
+	c	Use{ {1,2} },
+	d	Four (WITH COMPONENT (0..9)) DEFAULT {0,0,1,2}
+}
+
+Inner ::= SEQUENCE { a Pair } (WITH COMPONENTS { a ({1,2}) })
+
+Ia ::= IA5String ({1,2} | {"ab", {1,2}})
+ia IA5String ::= {1,2}
+IaFrom ::= IA5String (FROM ({0,0}..{7,15}))
+Utf ::= UTF8String ({0,0,1,2})
+Uni ::= UniversalString ({0,0,1,2})
+IaRange ::= IA5String (FROM ({4,1}..{5,1}))
+IaList ::= IA5String (FROM ({{4,1}, "b"}))
+Bmp ::= BMPString (FROM ({0,0,0,0}..{0,0,1,2}))
+
+END

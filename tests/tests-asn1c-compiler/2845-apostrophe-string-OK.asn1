@@ -1,0 +1,29 @@
+
+-- OK: Everything is fine
+
+-- A character string of one apostrophe (X.680 12.14.1).
+
+ModuleApostropheString
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2845 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	v IA5String ::= "'"
+	w IA5String ::= "'"""
+
+	Values IA5String ::= { "'" | "b" }
+
+	CL ::= CLASS { &s IA5String } WITH SYNTAX { NAME &s }
+
+	o CL ::= { NAME "'" }
+
+	P { IA5String : x } ::= IA5String (x | "'")
+
+	T ::= SEQUENCE {
+		a	IA5String (FROM ("'" | "a")) DEFAULT "'",
+		b	IA5String (Values),
+		c	P { "'" }
+	}
+
+END

@@ -81,9 +81,6 @@ CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
 o CL ::= { ID 4 TY BOOLEAN }
 K1 ::= INTEGER (0..5, ... ! o.&id)
 K2 ::= INTEGER (0..5, ... ! CL.&id : 5)
--- a name which is not defined is left to the other checks
-K3 ::= INTEGER (0..5, ... ! undefinedname)
-K4 ::= INTEGER (0..5, ... ! Undefined : 3)
 K5 ::= INTEGER (0..5, ... ! INTEGER (0..3) : 5)
 K6 ::= SET { p INTEGER, ... ! BOOLEAN : FALSE }
 K7 ::= CHOICE { p INTEGER, ... ! PrintableString : "x", q BOOLEAN }

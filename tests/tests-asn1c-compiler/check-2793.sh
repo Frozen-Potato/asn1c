@@ -105,9 +105,9 @@ accepted '{ {ID 2 TY BOOLEAN}, ... }' \
 # X.681 14.8: the value is one of the type written with it, whatever the rows
 bad='DEFAULT SEQUENCE {x INTEGER, y BOOLEAN} : {y TRUE}'
 refused "$set" "T ::= SEQUENCE { id CL.&id({S}), a CL.&T({S}{@id}) $bad }" \
-	'the required member `x` is not given'
+	'the component "x" has no value'
 refused "$set" "T ::= SEQUENCE { a CL.&T $bad }" \
-	'the required member `x` is not given'
+	'the component "x" has no value'
 # COMPONENTS OF in the written type: nothing can be told
 accepted '{ {ID 2 TY BOOLEAN} }' \
 	'B ::= SEQUENCE { x INTEGER }

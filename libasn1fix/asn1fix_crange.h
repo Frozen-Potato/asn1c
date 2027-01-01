@@ -181,6 +181,9 @@ int asn1constraint_compatible(asn1p_expr_type_e expr_type,
  */
 asn1cnst_range_t *asn1constraint_default_alphabet(asn1p_expr_type_e expr_type);
 
+/* Whether a value range applies in FROM of the type (X.680 51.4.2) */
+int asn1f_takes_from_range(asn1p_expr_type_e type);
+
 /* set once a constraint holds values taken from a table (_table_values) */
 extern int asn1constraint_table_values_used;
 

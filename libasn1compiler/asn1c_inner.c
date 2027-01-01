@@ -253,6 +253,8 @@ inner_value_ok(arg_t *arg, asn1p_expr_t *comp) {
 	case ASN_BASIC_BIT_STRING:
 	case ASN_BASIC_OCTET_STRING:
 	case ASN_BASIC_REAL:
+	case ASN_BASIC_UTCTime:
+	case ASN_BASIC_GeneralizedTime:
 	case ASN_BASIC_TIME:
 	case ASN_BASIC_DATE:
 	case ASN_BASIC_TIME_OF_DAY:
@@ -376,14 +378,27 @@ emit_all(arg_t *arg, char **names, int n, int fills) {
 }
 
 /* WITH COMPONENT of the SEQUENCE OF or SET OF `terminal` */
+/* MIN<.. and ..<MAX of an inner FROM end where the inner type does */
+static void
+close_inner_ends(arg_t *arg, asn1p_expr_t *el, asn1p_constraint_t *ct) {
+	asn1p_expr_t *t = WITH_MODULE_NAMESPACE(el->module, ns,
+		asn1f_find_terminal_type_ex(arg->asn, ns, el));
+
+	if(t && asn1f_close_open_ends(ct, el->combined_constraints,
+				      t->expr_type))
+		abort();
+}
+
 static char *
 emit_wcomp(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct) {
 	asn1p_expr_t *el = TQ_FIRST(&terminal->members);
 	char *name = new_name();
 	char *vfn = NULL;
 
-	if(el && ct->el_count == 1)
+	if(el && ct->el_count == 1) {
+		close_inner_ends(arg, el, ct->elements[0]);
 		vfn = emit_checks(arg, el, ct->elements[0], 1);
+	}
 	OUT("static int CC_NOTUSED\n");
 	OUT("%s(const asn_TYPE_descriptor_t *td, const void *sptr,\n", name);
 	INDENT(+1);
@@ -465,6 +480,7 @@ emit_wcomps(arg_t *arg, asn1p_expr_t *terminal, asn1p_constraint_t *ct) {
 		if(!n || nc->el_count != 1) continue;
 		m = asn1f_inner_component(terminal, n, &flags, &idx);
 		if(!m) continue;
+		close_inner_ends(arg, m, nc->elements[0]);
 		vfn[i] = emit_checks(arg, m, nc->elements[0], 1);
 	}
 

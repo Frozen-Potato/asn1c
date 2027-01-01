@@ -1,0 +1,28 @@
+
+-- SE: the value of Type : Value shall be a value of that type (X.681 14.8).
+-- Each DEFAULT here is outside its type; the set is extensible, so no object
+-- gives the type.
+
+ModuleOpenTypeDefaultSubtype DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+Set CL ::= { {ID 1 TY BOOLEAN}, ... }
+
+T ::= SEQUENCE {
+	id CL.&id({Set}),
+	a CL.&T({Set}{@id}) DEFAULT INTEGER (0..7) : 9
+}
+U ::= SEQUENCE {
+	a CL.&T DEFAULT ENUMERATED {a, b} : c,
+	b CL.&T DEFAULT IA5String (SIZE (2)) : "abc",
+	c CL.&T DEFAULT IA5String (FROM ("ab")) : "abc",
+	d CL.&T DEFAULT SEQUENCE { x INTEGER (0..3) } : { x 9 },
+	e CL.&T DEFAULT SEQUENCE OF INTEGER (0..3) : { 1, 9 },
+	f CL.&T DEFAULT CHOICE { x NULL } : y : NULL,
+	g CL.&T DEFAULT SET OF Q : { 5, 8 },
+	h CL.&T DEFAULT x < Ch : 4
+}
+Ch ::= CHOICE { x INTEGER (0..3) }
+Q ::= INTEGER (5..7)
+
+END

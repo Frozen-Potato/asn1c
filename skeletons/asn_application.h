@@ -35,7 +35,7 @@ enum asn_transfer_syntax {
      */
     ATS_BER,
     ATS_DER,
-    ATS_CER, /* Only decoding is supported */
+    ATS_CER, /* Not offered: asn_encode() and asn_decode() refuse it */
     /*
      * X.696:
      * OER: Octet Encoding Rules.

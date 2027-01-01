@@ -37,6 +37,13 @@ asn1p_expr_t *asn1f_lookup_symbol_ex(
 /*
  *  Exportable version of an asn1f_class_access().
  */
+/*
+ * The associated table of `set` with the columns `names` ("&o.&x") that the
+ * class of `ref` leads to, as a new object set; NULL after an error message.
+ */
+asn1p_expr_t *asn1f_path_set_ex(asn1p_t *asn, asn1p_expr_t *set,
+		const asn1p_ref_t *ref, const char **names, size_t count);
+
 asn1p_expr_t *asn1f_class_access_ex(asn1p_t *asn, asn1p_module_t *mod,
                                     struct asn1_namespace_s *ns,
                                     asn1p_expr_t *expr,
@@ -122,6 +129,14 @@ asn1p_constraint_t *asn1f_resolve_associated(asn1p_t *asn,
 #define	ASN1F_INNER_DEFAULT	2
 #define	ASN1F_INNER_GROUP	4
 #define	ASN1F_INNER_MARKED	8	/* marked OPTIONAL itself */
+/*
+ * Constraints of an inner type of string type `type`, whose own constraints are
+ * `parent`: "MIN<.." and "..<MAX" in FROM are written as the characters next
+ * to the parent's ends (X.680 51.4.4).
+ */
+int asn1f_close_open_ends(asn1p_constraint_t *ct, asn1p_constraint_t *parent,
+			  asn1p_expr_type_e type);
+
 asn1p_expr_t *asn1f_inner_component_at(asn1p_expr_t *terminal, int index,
 				       int *flags);
 asn1p_expr_t *asn1f_inner_component(asn1p_expr_t *terminal, const char *name,

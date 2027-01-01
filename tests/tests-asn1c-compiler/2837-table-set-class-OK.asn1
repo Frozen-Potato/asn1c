@@ -1,0 +1,27 @@
+
+-- OK: the class of a set under another name, closed and extensible, as a
+-- parameter, through a type defined over the field, and two constraints on
+-- a component.
+
+ModuleTableSetClassOk DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+B ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+A2 ::= A
+a1 A ::= { ID 1 TY INTEGER }
+b2 B ::= { ID 2 TY BOOLEAN }
+SA A ::= { a1 }
+SAx A ::= { a1, ... }
+SB B ::= { b2 }
+
+Top ::= A.&id (0..5)
+S A2 ::= { a1 | SA }
+T ::= SEQUENCE { i A.&id ({S}), v A2.&T ({S}{@i}) }
+U ::= SEQUENCE { i A2.&id ({SAx}), v A2.&T ({SAx}{@i}) }
+P{CC, CC:S} ::= SEQUENCE { i CC.&id ({S}), v CC.&T ({S}{@i}) }
+CC2 ::= A
+V ::= P{A, {SA}}
+W ::= SEQUENCE { t Top ({SA}) }
+Y ::= SEQUENCE { a A.&id ({SA}) ({SB}) }
+
+END

@@ -130,13 +130,65 @@ asn1p_ioc_row_clone(asn1p_ioc_row_t *src) {
 		if(src->column[i].setting)
 			row->column[i].setting = strdup(src->column[i].setting);
 	}
+	for(size_t i = 0; i < src->columns; i++) {
+		const struct asn1p_ioc_link_s *link;
+		for(link = src->column[i].links; link; link = link->next)
+			asn1p_ioc_cell_add_link(&row->column[i],
+				link->module, link->text);
+	}
+	if(src->twin) row->twin = asn1p_ioc_row_clone(src->twin);
 
 	return row;
 }
 
 void
+asn1p_ioc_cell_add_link(struct asn1p_ioc_cell_s *cell,
+		struct asn1p_module_s *module, const char *text) {
+	struct asn1p_ioc_link_s **end, *link;
+
+	for(end = &cell->links; *end; end = &(*end)->next)
+		if((*end)->module == module && !strcmp((*end)->text, text))
+			return;
+	link = calloc(1, sizeof(*link));
+	assert(link);
+	link->module = module;
+	link->text = strdup(text);
+	assert(link->text);
+	*end = link;
+}
+
+int
+asn1p_ioc_row_same_links(const asn1p_ioc_row_t *a, const asn1p_ioc_row_t *b) {
+	for(size_t i = 0; i < a->columns && i < b->columns; i++) {
+		const struct asn1p_ioc_link_s *la = a->column[i].links;
+		const struct asn1p_ioc_link_s *lb = b->column[i].links;
+		for(; la && lb; la = la->next, lb = lb->next)
+			if(la->module != lb->module || strcmp(la->text, lb->text))
+				return 0;
+		if(la || lb) return 0;
+	}
+	return 1;
+}
+
+void
+asn1p_ioc_row_add_objects(asn1p_ioc_row_t *to, const asn1p_ioc_row_t *from) {
+	for(; from; from = from->twin) {
+		asn1p_ioc_row_t *t = to, *last = to;
+		for(; t; last = t, t = t->twin)
+			if(asn1p_ioc_row_same_links(t, from)) break;
+		if(!t) {
+			asn1p_ioc_row_t one = *from;
+			one.twin = NULL;
+			last->twin = asn1p_ioc_row_clone(&one);
+			assert(last->twin);
+		}
+	}
+}
+
+void
 asn1p_ioc_row_delete(asn1p_ioc_row_t *row) {
 	if(row) {
+		asn1p_ioc_row_delete(row->twin);
 		if(row->column) {
 			for(size_t i = 0; i < row->columns; i++) {
 				if(!row->column[i].new_ref && row->column[i].value) {
@@ -149,6 +201,13 @@ asn1p_ioc_row_delete(asn1p_ioc_row_t *row) {
 				}
 				asn1p_expr_free(row->column[i].value);
 				free(row->column[i].setting);
+				while(row->column[i].links) {
+					struct asn1p_ioc_link_s *link
+						= row->column[i].links;
+					row->column[i].links = link->next;
+					free(link->text);
+					free(link);
+				}
 			}
 			free(row->column);
 		}
@@ -180,6 +239,12 @@ asn1p_ioc_row_match(const asn1p_ioc_row_t *a, const asn1p_ioc_row_t *b) {
                != 0) {
                 return 1;   /* Not match */
             }
+        }
+        /* value sets kept as text */
+        if(!a->column[i].value && !b->column[i].value) {
+            const char *s = a->column[i].setting, *t = b->column[i].setting;
+            if((s || t) && (!s || !t || strcmp(s, t)))
+                return 1;
         }
     }
 

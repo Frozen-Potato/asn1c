@@ -1,0 +1,10 @@
+
+-- SE: the name in an exception specification is defined nowhere
+-- (X.680 14.4, 53.4).
+
+ModuleUndefinedException DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+T ::= SEQUENCE { a INTEGER, ... ! undefinedname }
+K ::= INTEGER (0..5, ... ! Undefined : 3)
+
+END

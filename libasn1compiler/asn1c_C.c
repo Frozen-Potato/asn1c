@@ -729,6 +729,13 @@ open_member_tao(arg_t *arg, asn1p_expr_t *v,
     return 0;
 }
 
+/* The character after "&" of the last name of a field, "&o.&x" (X.681 9.14) */
+static char
+field_initial(const char *name) {
+    const char *amp = strrchr(name, '&');
+    return amp ? amp[1] : '\0';
+}
+
 static ssize_t find_column_index(arg_t *arg,
     const asn1c_ioc_table_and_objset_t *opt_ioc, const char *column_name);
 static int column_is_value_set(const asn1p_ioc_table_t *ioct, ssize_t column);
@@ -2329,8 +2336,8 @@ gdef_has_global_desc(arg_t *arg, asn1p_expr_t *e) {
 	       /* an open type: C.&Type, a type field (its name is capitalized) */
 	       || (e->expr_type == A1TC_REFERENCE && r && r->comp_count
 		   && r->components[r->comp_count - 1].name[0] == '&'
-		   && r->components[r->comp_count - 1].name[1] >= 'A'
-		   && r->components[r->comp_count - 1].name[1] <= 'Z');
+		   && strrchr(r->components[r->comp_count - 1].name, '&')[1] >= 'A'
+		   && strrchr(r->components[r->comp_count - 1].name, '&')[1] <= 'Z');
 }
 
 /* Static descriptors share a namespace only within one output file. */
@@ -2455,8 +2462,8 @@ gdef_uses_objset(arg_t *arg, asn1p_expr_t *e, const asn1p_expr_t *objset) {
 		const asn1p_ref_t *r = v->reference;
 		if(v->expr_type == A1TC_REFERENCE && r && r->comp_count
 		   && r->components[r->comp_count - 1].name[0] == '&'
-		   && r->components[r->comp_count - 1].name[1] >= 'A'
-		   && r->components[r->comp_count - 1].name[1] <= 'Z') {
+		   && strrchr(r->components[r->comp_count - 1].name, '&')[1] >= 'A'
+		   && strrchr(r->components[r->comp_count - 1].name, '&')[1] <= 'Z') {
 			asn1c_ioc_table_and_objset_t t =
 				asn1c_get_ioc_table_for_member(arg, v);
 			if(t.ioct && t.objset == objset) return 1;
@@ -9041,6 +9048,10 @@ static int xd_fatal;	/* the failure is an error in the DEFAULT, not a limit */
 static int xd_unchecked;
 /* ... and a REAL converted there is kept as a REAL_t (-fwide-types) */
 static int xd_wide_real;
+/* ... and a GeneralizedTime converted there is a local time (X.680 46.2) */
+static int xd_local_time;
+/* whether the last value of asn1c_single_value_xer() holds one inside it */
+int asn1c_local_time_inside;
 /* A required component was not given (check_written_default()) */
 static int xd_missing;
 
@@ -9780,12 +9791,52 @@ xd_deref(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, asn1p_expr_t *term,
 	return r;
 }
 
+/* The XML element name of an element of a built-in type */
+static int
+xd_builtin_tag(asn1p_expr_type_e type, char *buf, size_t sz) {
+	const char *s = ASN_EXPR_TYPE2STR(type);
+	size_t i;
+	if(!s) return 0;
+	snprintf(buf, sz, "%s", s);
+	for(i = 0; buf[i]; i++)
+		if(buf[i] == ' ' || buf[i] == '-') buf[i] = '_';
+	return 1;
+}
+
 /* The XML element name SET OF / SEQUENCE OF gives an element. */
 static int
 xd_elem_tag(arg_t *arg, asn1p_expr_t *el, char *buf, size_t sz) {
 	if(element_identifier(el)) {
 		snprintf(buf, sz, "%s", element_identifier(el));
 		return 1;
+	}
+	if(el->expr_type == A1TC_REFERENCE && el->reference
+	   && el->reference->comp_count
+	   && el->reference->components[el->reference->comp_count - 1].name[0]
+		== '&') {
+		/*
+		 * CL.&field: the name is that of the type written in the class
+		 * (X.681 14.10). That of an open type (14.11) is left unknown.
+		 */
+		asn1p_expr_t *fe = WITH_MODULE_NAMESPACE(el->module, ns,
+			asn1f_class_access_ex(arg->asn, el->module, ns, el,
+				el->rhs_pspecs, el->reference));
+		const asn1p_ref_t *r;
+		if(fe && fe->expr_type == A1TC_CLASSFIELD_FTVFS)
+			fe = TQ_FIRST(&fe->members);
+		if(!fe) return 0;
+		if(fe->meta_type == AMT_TYPEREF) {
+			r = fe->reference;
+			if(!r || !r->comp_count
+			   || r->components[r->comp_count - 1].name[0] == '&')
+				return 0;
+			snprintf(buf, sz, "%s",
+				r->components[r->comp_count - 1].name);
+			return 1;
+		}
+		if(fe->meta_type != AMT_TYPE
+		   || (fe->expr_type & ASN_CLASSFIELD_MASK)) return 0;
+		return xd_builtin_tag(fe->expr_type, buf, sz);
 	}
 	if(el->expr_type == A1TC_REFERENCE) {
 		asn1p_expr_t *f = WITH_MODULE_NAMESPACE(el->module, ns,
@@ -9794,13 +9845,7 @@ xd_elem_tag(arg_t *arg, asn1p_expr_t *el, char *buf, size_t sz) {
 		snprintf(buf, sz, "%s", f->Identifier);
 		return 1;
 	} else {
-		const char *s = ASN_EXPR_TYPE2STR(el->expr_type);
-		size_t i;
-		if(!s) return 0;
-		snprintf(buf, sz, "%s", s);
-		for(i = 0; buf[i]; i++)
-			if(buf[i] == ' ' || buf[i] == '-') buf[i] = '_';
-		return 1;
+		return xd_builtin_tag(el->expr_type, buf, sz);
 	}
 }
 
@@ -11042,6 +11087,10 @@ xd_conv1(arg_t *arg, asn1p_expr_t *ctx, asn1p_expr_t *te, xv_t *v, xd_buf_t *x,
 			if(v->k == XV_IDENT)
 				return xd_deref(arg, ctx, te, term, v->p, v->e - v->p, NULL, x,
 					path, depth);
+			if(t == ASN_BASIC_GeneralizedTime && v->k == XV_STR
+			   && !memchr(v->s, 'Z', v->sl) && !memchr(v->s, '+', v->sl)
+			   && !memchr(v->s, '-', v->sl))
+				xd_local_time = 1;
 			if((v->k == XV_BRACE || v->k == XV_NUMS)
 			   && (t & ASN_STRING_MASK)) {
 				/*
@@ -11291,6 +11340,7 @@ asn1c_single_value_xer(arg_t *arg, const asn1p_value_t *v,
 	if(writer) ctx.module = writer;
 	xd_unchecked = 1;
 	xd_wide_real = 0;
+	xd_local_time = 0;
 	text = asn1c_value_xer_text(arg, &ctx, arg->expr, v, 0, why);
 	xd_unchecked = 0;
 	if(text && xd_wide_real) {
@@ -11298,6 +11348,17 @@ asn1c_single_value_xer(arg_t *arg, const asn1p_value_t *v,
 		free(text);
 		*why = "the value holds a REAL kept as REAL_t (-fwide-types)";
 		return NULL;
+	}
+	/*
+	 * Values are compared by their DER octets, where a local time gets
+	 * the "Z" of the time zone it was converted in: inside a value it may
+	 * be taken for UTC. One on its own is told apart (asn1c_constraint.c).
+	 */
+	asn1c_local_time_inside = 0;
+	if(text && xd_local_time) {
+		asn1p_expr_t *term = xd_terminal(arg, arg->expr);
+		asn1c_local_time_inside = !term
+			|| term->expr_type != ASN_BASIC_GeneralizedTime;
 	}
 	return text;
 }
@@ -12505,12 +12566,24 @@ try_inline_raw_default(arg_t *arg, asn1p_expr_t *expr, int out) {
 		return 1;
 	}
 	GEN_INCLUDE_STD("OPEN_TYPE_raw");
-	/* GEN_INCLUDE_STD() takes a literal; OUT() keeps the line once */
+	/* the header of the type, as for a member of it: not always the name
+	 * of its descriptor (TIME_type.h, RELATIVE-OID.h) */
 	{
+		asn1p_expr_t builtin = *type;
 		char buf[80];
 		const char *inc = buf;
-		snprintf(buf, sizeof(buf), arg->flags & A1C_INCLUDES_QUOTED
-			 ? "\"%s.h\"" : "<%s.h>", name);
+		builtin.expr_type = etype;
+		builtin.meta_type = AMT_TYPE;
+		builtin.reference = NULL;
+		if(etype == ASN_BASIC_INTEGER || etype == ASN_BASIC_ENUMERATED
+		   || etype == ASN_BASIC_REAL) {
+			/* not the Native type of a member */
+			snprintf(buf, sizeof(buf),
+				 arg->flags & A1C_INCLUDES_QUOTED
+				 ? "\"%s.h\"" : "<%s.h>", name);
+		} else {
+			inc = asn1c_type_name(arg, &builtin, TNF_INCLUDE);
+		}
 		GEN_INCLUDE(inc);
 	}
 	REDIR(OT_STAT_DEFS);
@@ -13214,12 +13287,17 @@ column_lacks_values(const asn1p_ioc_table_t *ioct, size_t column) {
 /*
  * -fopen-type-unknown: when no object of the extensible set has the id,
  * select <T>_PR_unknown (OPEN_TYPE_raw). An id that is in the set but whose
- * object has no type keeps the decoding failure.
+ * object has no type keeps the decoding failure, but not where the object is of
+ * an extensible linked set (ioct->row[r]->open): another object of that set
+ * may give any type (X.681 12.5, 12.9).
  */
 static void
 emit_selector_unknown_fallback(arg_t *arg, int n_alts, const char *set_name,
-                               const char *cmp, asn1p_expr_t *key, int lacks) {
+                               const char *cmp, asn1p_expr_t *key, int lacks,
+                               const asn1p_ioc_table_t *ioct) {
     char dsc[320];
+    int open = 0;
+    for(size_t r = 0; r < ioct->rows; r++) open |= ioct->row[r]->open;
     int decl;
     OUT("if(!result.presence_index) {\n");
     INDENT(+1);
@@ -13227,6 +13305,13 @@ emit_selector_unknown_fallback(arg_t *arg, int n_alts, const char *set_name,
     OUT("for(row=0; row < itable->rows_count; row++) {\n");
     OUT("    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + constraining_column];\n");
     if(lacks) OUT("    if(!constraining_cell->value_sptr) continue;\n");
+    if(open) {
+        OUT("    static const unsigned char open_row[] = {");
+        for(size_t r = 0; r < ioct->rows; r++)
+            OUT("%s%d", r ? ", " : " ", ioct->row[r]->open);
+        OUT(" };\n");
+        OUT("    if(open_row[row]) continue;\n");
+    }
     OUT("    if(%s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n", cmp);
     if(selector_dynamic_default(arg, key, dsc, sizeof(dsc), &decl)) {
         OUT("    {\n");
@@ -13785,6 +13870,9 @@ member_table_objset(arg_t *arg, asn1p_expr_t *memb, int *has_set) {
 static int
 objsets_same(const asn1p_expr_t *a, const asn1p_expr_t *b) {
     const asn1p_ioc_table_t *ta, *tb;
+    /* a set with link columns stands for the set it was made from */
+    if(a->path_of) a = a->path_of;
+    if(b->path_of) b = b->path_of;
     if(a == b) return 1;
     ta = a->ioc_table;
     tb = b->ioc_table;
@@ -15201,6 +15289,13 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
     return 0;
 }
 
+/* A UNIQUE field, also one whose values repeat (X.681 13.4) */
+static int
+column_is_key(const asn1p_ioc_table_t *ioct, size_t column) {
+    return ioct->row[0]->column[column].field->unique
+           || ioct->row[0]->column[column].key;
+}
+
 /*
  * The end of the selector of a relation with one "@".  A constraint of an
  * extensible set which is not satisfied is an error only if a value of a
@@ -15214,7 +15309,23 @@ emit_selector_verdict(arg_t *arg, const asn1p_ioc_table_t *ioct,
                       size_t column, const char *cmp) {
     if(!ioct->rows) return;
     if(ioct->extensible) {
-        if(!ioct->row[0]->column[column].field->unique) {
+        /* X.681 12.5, 12.9: the linked set of the object is extensible, so
+         * another object of it may have any value */
+        int open = 0;
+        for(size_t r = 0; r < ioct->rows; r++) open |= ioct->row[r]->open;
+        if(open && column_is_key(ioct, column)) {
+            OUT("for(row=0; row < itable->rows_count; row++) {\n");
+            OUT("    static const unsigned char open_row[] = {");
+            for(size_t r = 0; r < ioct->rows; r++)
+                OUT("%s%d", r ? ", " : " ", ioct->row[r]->open);
+            OUT(" };\n");
+            OUT("    const asn_ioc_cell_t *constraining_cell = &itable->rows[row * itable->columns_count + %zu];\n", column);
+            OUT("    if(open_row[row] && constraining_cell->value_sptr\n");
+            OUT("       && %s(constraining_cell->type_descriptor, constraining_value, constraining_cell->value_sptr) == 0)\n", cmp);
+            OUT("        result.value_cmp = asn_any_permitted_value;\n");
+            OUT("}\n");
+        }
+        if(!column_is_key(ioct, column)) {
             OUT("/* another object of the extensible set may have this value */\n");
             OUT("result.value_cmp = asn_any_permitted_value;\n");
         }
@@ -15244,10 +15355,11 @@ emit_selector_keys_verdict(arg_t *arg, const asn1p_ioc_table_t *ioct,
                            const struct selector_key *keys, size_t nkeys,
                            ssize_t for_column) {
     size_t row, kn, unique = 0, empty = 0;
+    int open = 0;
 
     if(!ioct->rows) return;
     for(kn = 0; kn < nkeys; kn++)
-        if(ioct->row[0]->column[keys[kn].column].field->unique) unique++;
+        if(column_is_key(ioct, keys[kn].column)) unique++;
     if(ioct->extensible && !unique) {
         OUT("/* another object of the extensible set may have these values */\n");
         OUT("result.value_cmp = asn_any_permitted_value;\n");
@@ -15261,6 +15373,15 @@ emit_selector_keys_verdict(arg_t *arg, const asn1p_ioc_table_t *ioct,
     OUT("{\n");
     INDENT(+1);
     OUT("int selected = 0%s;\n", ioct->extensible ? ", found = 0" : "");
+    for(row = 0; ioct->extensible && row < ioct->rows; row++)
+        open |= ioct->row[row]->open;
+    if(open) {
+        OUT("/* 1: of an extensible linked set (X.681 12.5, 12.9) */\n");
+        OUT("static const unsigned char open_row[] = {");
+        for(row = 0; row < ioct->rows; row++)
+            OUT("%s%d", row ? ", " : " ", ioct->row[row]->open);
+        OUT(" };\n");
+    }
     if(empty) {
         OUT("/* 1: the row has no value set */\n");
         OUT("static const unsigned char no_set[] = {");
@@ -15283,9 +15404,9 @@ emit_selector_keys_verdict(arg_t *arg, const asn1p_ioc_table_t *ioct,
         OUT("    selected = 1;\n");
     if(ioct->extensible) {
         for(kn = 0; kn < nkeys; kn++) {
-            if(!ioct->row[0]->column[keys[kn].column].field->unique) continue;
-            OUT("if(%s_key%zu(parent_sptr, row).presence_index)\n",
-                name, kn + 1);
+            if(!column_is_key(ioct, keys[kn].column)) continue;
+            OUT("if(%s%s_key%zu(parent_sptr, row).presence_index)\n",
+                open ? "!open_row[row] && " : "", name, kn + 1);
             OUT("    found = 1;\n");
         }
     }
@@ -16394,7 +16515,9 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
               opt_ioc->objset->Identifier);
         return -1;
     }
-    if(strcmp(objset_name, opt_ioc->objset->Identifier) != 0) {
+    if(strcmp(objset_name, opt_ioc->objset->path_of
+                               ? opt_ioc->objset->path_of->Identifier
+                               : opt_ioc->objset->Identifier) != 0) {
         FATAL("Object Set references do not match: %s != %s", objset_name,
               opt_ioc->objset->Identifier);
         return -1;
@@ -16515,7 +16638,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         return -1;
     }
     /* &name: a value field (the value of the row), &Name: not */
-    int value_field = for_field[1] >= 'a' && for_field[1] <= 'z';
+    int value_field = field_initial(for_field) >= 'a'
+                      && field_initial(for_field) <= 'z';
 
     ssize_t for_column = -1;
     for(size_t cn = 0; cn < (opt_ioc->ioct->rows ? opt_ioc->ioct->row[0]->columns : 0);
@@ -16674,7 +16798,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         emit_selector_unknown_fallback(arg,
           open_type_alt_count(arg->asn, opt_ioc, (size_t)for_column),
           opt_ioc->objset->Identifier, sel_cmp, constraining_memb,
-          column_lacks_values(opt_ioc->ioct, constraining_column));
+          column_lacks_values(opt_ioc->ioct, constraining_column),
+          opt_ioc->ioct);
 
       OUT("\n");
       emit_selector_default_free(arg, constraining_memb);
@@ -16822,7 +16947,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         emit_selector_unknown_fallback(arg,
           open_type_alt_count(arg->asn, opt_ioc, (size_t)for_column),
           opt_ioc->objset->Identifier, sel_cmp, constraining_memb,
-          column_lacks_values(opt_ioc->ioct, constraining_column));
+          column_lacks_values(opt_ioc->ioct, constraining_column),
+          opt_ioc->ioct);
 
 
       }
@@ -17279,7 +17405,8 @@ further_value_sets(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t **sets,
 	/* (a copy of a type has lost the reference to the field) */
 	field = table_field_name(arg, expr == tables_clone
 		? (asn1p_expr_t *)(uintptr_t)tables_origin : expr);
-	if(!field || field[1] < 'a' || field[1] > 'z') return 0;
+	if(!field || field_initial(field) < 'a' || field_initial(field) > 'z')
+		return 0;
 	for(i = 0; i < list->count && n < FURTHER_MAX; i++) {
 		asn1c_ioc_table_and_objset_t tao = { 0, 0, 0 };
 		tao.objset = list->item[i].set;
@@ -17619,7 +17746,8 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 	if(is_open) {
 		own_col = find_column_index(arg, opt_ioc, field);
 		if(own_col < 0) return 0;
-	} else if((field[1] < 'a' || field[1] > 'z') && !set_field) {
+	} else if((field_initial(field) < 'a' || field_initial(field) > 'z')
+		  && !set_field) {
 		return 0;
 	}
 	/* the component which holds the list of an element */

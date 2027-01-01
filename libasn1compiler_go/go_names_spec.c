@@ -50,6 +50,11 @@ unsigned go_names_compiler_flags(void);
 /* The member of a SEQUENCE or SET that refers to a fixed-type class field
  * (the id or the criticality of an open type): its field row, Flat member and
  * Go type, from the declared type of the class field. Returns -1 on failure. */
+static asn1p_expr_t *cell_value_chased(struct walk_ctx *ctx, asn1p_expr_t *cv);
+static void record_bare_row(struct walk_ctx *ctx, const char *x_cid,
+                            struct asn1p_ioc_row_s *row, const char *id_field,
+                            asn1p_expr_t *id_mem);
+
 int
 go_emit_classfield_member(struct walk_ctx *ctx, asn1p_expr_t *mem,
                           const char *parent_path, const char *stars) {
@@ -701,6 +706,75 @@ row_id_unheld(struct walk_ctx *ctx, asn1p_expr_t *id_mem, int64_t id) {
     ctx->wide_nr = save_nr;
     ctx->wide_hit = save_hit;
     return under && strcmp(under, "uint64") == 0;
+}
+
+/*
+ * The value assignment a cell of a table refers to, with the same lookups as
+ * the C backend (asn1c_ioc.c); a module may not import the value.
+ */
+static asn1p_expr_t *
+cell_value_chased(struct walk_ctx *ctx, asn1p_expr_t *cv) {
+    while(cv && cv->value && cv->value->type == ATV_REFERENCED) {
+        asn1p_expr_t *nx = WITH_MODULE_NAMESPACE(
+            cv->module, cv_ns,
+            asn1f_lookup_symbol_ex(ctx->asn, cv_ns, cv,
+                                   cv->value->value.reference));
+        if(!nx)
+            nx = asn1f_lookup_symbol_ex(ctx->asn, ctx->ns, cv,
+                                        cv->value->value.reference);
+        if(!nx) {
+            /* sweep every module's namespace */
+            asn1p_module_t *mscan;
+            TQ_FOR(mscan, &(ctx->asn->modules), mod_next) {
+                if(nx) break;
+                nx = WITH_MODULE_NAMESPACE(
+                    mscan, ms_ns,
+                    asn1f_lookup_symbol_ex(ctx->asn, ms_ns, cv,
+                                           cv->value->value.reference));
+            }
+        }
+        if(!nx) break;
+        cv = nx;
+    }
+    return cv;
+}
+
+/*
+ * An object without a setting for the type field: its id is in the set and an
+ * OPTIONAL open type may be absent with it (X.682 10.17).
+ */
+static void
+record_bare_row(struct walk_ctx *ctx, const char *x_cid,
+                struct asn1p_ioc_row_s *row, const char *id_field,
+                asn1p_expr_t *id_mem) {
+    for(size_t oc = 0; oc < row->columns; oc++) {
+        struct asn1p_ioc_cell_s *cell = &row->column[oc];
+        asn1p_expr_t *cv, *idt;
+        char *pred = NULL;
+        const char *why = NULL;
+        int64_t id = 0;
+
+        if(!cell->field || !cell->field->Identifier || !cell->value
+           || strcmp(cell->field->Identifier, id_field) != 0)
+            continue;
+        cv = cell_value_chased(ctx, cell->value);
+        if(!cv || !cv->value || cv->value->type == ATV_REFERENCED)
+            return;
+        idt = asn1f_find_terminal_type_ex(ctx->asn, ctx->ns, cv);
+        if(!idt || idt->expr_type == ASN_BASIC_BIT_STRING)
+            return; /* a BIT STRING key is refused */
+        if(!ioc_id_pred(ctx, cell->field, cv, cv->value, &pred, &why)) {
+            if(why || cv->value->type != ATV_INTEGER
+               || cv->value->value.v_integer < INT64_MIN
+               || cv->value->value.v_integer > INT64_MAX)
+                return;
+            id = (int64_t)cv->value->value.v_integer;
+            if(row_id_unheld(ctx, id_mem, id)) return;
+        }
+        go_conv_record_ioc_bare_row(x_cid, id, pred);
+        free(pred);
+        return;
+    }
 }
 
 /* The types the criticality can have, those of an enumeration or a number:
@@ -1399,6 +1473,8 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
     }
     for(size_t r = 0; !no_rows && !env_refused && r < ioc.ioct->rows; r++) {
         struct asn1p_ioc_cell_s *cell = &ioc.ioct->row[r]->column[col];
+        if(!cell->value && !cross)
+            record_bare_row(ctx, x_cid, ioc.ioct->row[r], id_field, id_mem);
         if(!cell->value || !cell->value->Identifier)
             continue;
         size_t s;
@@ -1496,33 +1572,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                  * the value is not ATV_REFERENCED); NOT asn1f_find_terminal_
                  * value (it resolves in place and re-fatal'd the C naming
                  * pass on such modules). */
-                asn1p_expr_t *cv = ocell->value;
-                while(cv && cv->value
-                      && cv->value->type == ATV_REFERENCED) {
-                    asn1p_expr_t *nx = WITH_MODULE_NAMESPACE(
-                        cv->module, cv_ns,
-                        asn1f_lookup_symbol_ex(ctx->asn, cv_ns, cv,
-                                               cv->value->value.reference));
-                    if(!nx)
-                        nx = asn1f_lookup_symbol_ex(ctx->asn, ctx->ns, cv,
-                                                    cv->value->value.reference);
-                    if(!nx) {
-                        /* the defining module may not IMPORT the value
-                         * assignment (the PROCEDURE CODE row cell sits in
-                         * PDU-Descriptions, the value in Constants) —
-                         * sweep every module's namespace. */
-                        asn1p_module_t *mscan;
-                        TQ_FOR(mscan, &(ctx->asn->modules), mod_next) {
-                            if(nx) break;
-                            nx = WITH_MODULE_NAMESPACE(
-                                mscan, ms_ns,
-                                asn1f_lookup_symbol_ex(ctx->asn, ms_ns, cv,
-                                          cv->value->value.reference));
-                        }
-                    }
-                    if(!nx) break;
-                    cv = nx;
-                }
+                asn1p_expr_t *cv = cell_value_chased(ctx, ocell->value);
                 asn1p_value_t *v = cv && cv->value
                                   && cv->value->type != ATV_REFERENCED
                                        ? cv->value : NULL;

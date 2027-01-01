@@ -1,0 +1,33 @@
+
+-- OK: Everything is fine
+
+-- The DEFAULT of a SEQUENCE OF or SET OF a class field. The XML name of the
+-- elements is that of the type written in the class (X.681 14.10).
+
+ModuleListOfClassFieldDefault
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2843 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	My ::= INTEGER
+
+	CL ::= CLASS {
+		&id	INTEGER UNIQUE,
+		&my	My,
+		&seq	SEQUENCE { z INTEGER },
+		&e	ENUMERATED { p, r }
+	}
+
+	Set CL ::= { { &id 1, &my 2, &seq {z 1}, &e p }
+		| { &id 9, &my 2, &seq {z 1}, &e r } }
+
+	T ::= SEQUENCE {
+		a	SEQUENCE OF CL.&id ({Set}) DEFAULT {1, 9},
+		b	SET OF CL.&my DEFAULT {3, 2},
+		c	SEQUENCE OF CL.&seq DEFAULT {{z 1}},
+		d	SEQUENCE OF x CL.&id DEFAULT {x 4},
+		e	SEQUENCE OF CL.&e DEFAULT {r, p}
+	}
+
+END

@@ -842,6 +842,21 @@ go_conv_c_declares_tag(const char *tag) {
 static char **g_hdr_names;
 static int g_hdr_n, g_hdr_built;
 
+/* The headers of EXTERNAL, EMBEDDED PDV and CHARACTER STRING: with -R they
+ * are not in the destination, but they are copied into rt. */
+static const char *const conv_builtin_hdr[][2] = {
+    { "EXTERNAL", "EXTERNAL_type.h" },
+    { "EMBEDDED_PDV", "EMBEDDED_PDV.h" },
+    { "CHARACTER_STRING", "CHARACTER_STRING.h" },
+};
+
+static int
+conv_is_builtin_hdr(const char *name) {
+    for(int i = 0; go_builtin_module() && i < 3; i++)
+        if(strcmp(name, conv_builtin_hdr[i][1]) == 0) return 1;
+    return 0;
+}
+
 /* One pass over the destination's .h files (the lookup used to reopen and
  * rescan every header per call): every line ending "<sep><ident>_t;" with
  * <sep> a space, tab, '}' or '*' (or the line start) registers <ident> ->
@@ -896,6 +911,15 @@ conv_header_index(void) {
         fclose(f);
     }
     closedir(d);
+    for(int i = 0; go_builtin_module() && i < 3; i++) {
+        int dummy;
+        if(gsmap_get(&g_hdr_ix, conv_builtin_hdr[i][0], &dummy)) continue;
+        char **nn = realloc(g_hdr_names, (size_t)(g_hdr_n + 1) * sizeof *nn);
+        if(!nn) break;
+        g_hdr_names = nn;
+        g_hdr_names[g_hdr_n] = go_cstrdup(conv_builtin_hdr[i][1]);
+        gsmap_put_first(&g_hdr_ix, conv_builtin_hdr[i][0], g_hdr_n++);
+    }
 }
 
 static char *
@@ -1397,7 +1421,7 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
                      * nests it under its parent) — probe ASN1C_DESTDIR. */
                     {
                         const char *dd = go_dest_dir();
-                        if(dd && *dd) {
+                        if(dd && *dd && !conv_is_builtin_hdr(want[w])) {
                             char *probe = conv_path(dd, want[w]);
                             FILE *pf = fopen(probe, "r");
                             free(probe);

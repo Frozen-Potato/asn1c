@@ -1,0 +1,23 @@
+
+-- SE: the object set of a table constraint is of the class of the field
+-- (X.682 10.4, 10.15), and only an ObjectClassFieldType or INSTANCE OF has
+-- a table constraint (X.682 10.1).
+
+ModuleTableSetClass DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+A ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+B ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id TY &T }
+A2 ::= A
+a1 A ::= { ID 1 TY INTEGER }
+b2 B ::= { ID 2 TY BOOLEAN }
+SA A ::= { a1 }
+SAx A ::= { a1, ... }
+SB B ::= { b2 }
+
+T ::= SEQUENCE { a A.&id ({SB}) }
+U ::= SEQUENCE { i A.&id ({SB}), v A.&T ({SB}{@i}) }
+V ::= P{{SB}}
+P{A:S} ::= SEQUENCE { a A.&id ({S}) }
+W ::= SEQUENCE { a INTEGER ({SA}) }
+
+END

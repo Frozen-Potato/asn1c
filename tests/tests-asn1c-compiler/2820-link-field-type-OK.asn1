@@ -1,0 +1,68 @@
+
+-- OK: Everything is fine
+
+-- isg26-tsg-mod
+-- A type taken through link fields (X.681 14.1, 9.14): P names ERR.&code
+-- and so on by way of the fields of OP, F names them directly. Both must
+-- have the same encodings.
+
+ModuleLinkFieldTypeOK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2820 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	ERR ::= CLASS {
+		&code INTEGER (0..100) UNIQUE,
+		&name IA5String OPTIONAL,
+		&S SEQUENCE { x BOOLEAN } OPTIONAL,
+		&Par OPTIONAL
+	}
+
+	OP ::= CLASS {
+		&id INTEGER UNIQUE,
+		&Arg OPTIONAL,
+		&err ERR OPTIONAL,
+		&Errs ERR OPTIONAL,
+		&Linked OP OPTIONAL
+	}
+
+	five INTEGER ::= 5
+
+	P ::= SEQUENCE {
+		a OP.&err.&code,
+		b OP.&Errs.&code DEFAULT five,
+		c OP.&Linked.&Linked.&err.&name (SIZE(1..8)) OPTIONAL,
+		d SEQUENCE SIZE(1..4) OF OP.&Linked.&Errs.&code,
+		e CHOICE { x OP.&err.&name, y OP.&err.&code },
+		f OP.&err.&S,
+		g OP.&err.&Par,
+		h OP.&Linked.&Arg,
+		...,
+		i OP.&err.&code OPTIONAL
+	}
+
+	F ::= SEQUENCE {
+		a ERR.&code,
+		b ERR.&code DEFAULT five,
+		c ERR.&name (SIZE(1..8)) OPTIONAL,
+		d SEQUENCE SIZE(1..4) OF ERR.&code,
+		e CHOICE { x ERR.&name, y ERR.&code },
+		f ERR.&S,
+		g ERR.&Par,
+		h OP.&Arg,
+		...,
+		i ERR.&code OPTIONAL
+	}
+
+	SP ::= SEQUENCE OF OP.&err.&S
+	SF ::= SEQUENCE OF ERR.&S
+
+	CP ::= OP.&err.&code (1|2|3)
+	CF ::= ERR.&code (1|2|3)
+
+	CL ::= CLASS { &v OP.&err.&code }
+	o CL ::= { &v 7 }
+	VP ::= SEQUENCE { a CL.&v ({o}) }
+
+END

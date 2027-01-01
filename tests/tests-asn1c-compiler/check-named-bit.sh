@@ -104,7 +104,7 @@ END
 EOT
 out=$(cd "$tmp/badbit" && "$asn1c" -S "$skel" -D c -Fgo=gen m.asn 2>&1) && {
 	echo "FAIL: unknown bit name accepted"; fail=1; }
-echo "$out" | grep -q 'DEFAULT member T.d is out of model in module M: unknown bit name `zz`' || {
+echo "$out" | grep -q '"zz" in "T" .*(X.680 14.4)' || {
 	echo "FAIL: no diagnostic for unknown bit name"; echo "$out"; fail=1; }
 [ -e "$tmp/badbit/gen" ] && { echo "FAIL: badbit wrote a Go tree"; fail=1; }
 

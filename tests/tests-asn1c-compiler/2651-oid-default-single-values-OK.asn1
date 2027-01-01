@@ -2,8 +2,8 @@
 -- OK: Everything is fine
 
 -- DEFAULT values of OBJECT IDENTIFIER and RELATIVE-OID which are one of the
--- single values of the type, written another way (X.680 25.12, 51.2), and
--- values of an extensible type.
+-- single values of the type, written another way (X.680 25.12, 51.2), and an
+-- extension addition which is listed.
 
 ModuleOidDefaultSingleValuesOK
 	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
@@ -31,7 +31,7 @@ BEGIN
 		chain	A DEFAULT w,
 		letter	A DEFAULT {0 0 1 5},
 		other	A DEFAULT {1 0 7},
-		ext	E DEFAULT {1 0 4},
+		ext	OBJECT IDENTIFIER ({1 0 3}, ..., {1 0 4}) DEFAULT {1 0 4},
 		rel	R DEFAULT {4 5},
 		rname	R DEFAULT {one(1) 2},
 		rvalue	R DEFAULT r

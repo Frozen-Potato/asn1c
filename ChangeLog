@@ -1448,6 +1448,83 @@
       only permits it (KNOWN-ISSUES row 957). Test: e2e 2800-open-default.
     * Fixed: Go: a constructed DEFAULT beside an open type in an inline
       SEQUENCE stopped the run with "no Flat slot" (KNOWN-ISSUES row 1052).
+    * Added: asn1c: information from objects through object and object set
+      fields (X.681 15): object and object set elements "obj.&o",
+      "Set.&o.&Os", value sets and values "Set.&Os.&v", in parameterized
+      definitions and in the settings of fields of other objects. They were
+      refused (KNOWN-ISSUES row 1044). Encodings are those of the same set
+      written by hand. Tests: check-2812, check-2813.sh.
+    * Fixed: asn1c: the DEFAULT of an object field written as the name of an
+      object was refused as of an incompatible type (X.681 9.10); a value
+      reference to an object which is assigned from another one, used before
+      it is assigned, was not found in an object set.
+    * Fixed: asn1c: "MMM.obj.&field" of a module whose name is all capitals was
+      a syntax error (X.680 14.6, X.681 15.1). Test: check-2813.sh.
+    * Fixed: asn1c: objects which differ only in object or object set fields
+      are different objects of an object set (X.681 13.4). Two of them with
+      the same value of a UNIQUE field are now refused (X.681 9.7).
+      Test: check-2813.sh.
+    * Added: asn1c: a type can be taken through link fields, CL.&o.&x and
+      longer chains (X.681 9.14, 14.1), in C and Go, also with simple table
+      and component relation constraints, which use the associated table
+      with one row for each object reached (X.681 13.2 b, 13.4; X.682 10.6,
+      10.19, 10.20). Tests: 2820 to 2822.
+    * Fixed: Go: a value without an OPTIONAL open type is encoded when the
+      object of its identifier has no setting for the type field (X.682
+      10.17), as C does. Test: 2824 (KNOWN-ISSUES row 1053).
+    * Fixed: asn1c: a table constraint on a value set field taken through a
+      link field is checked (X.682 10.6 c, 10.19 b), in C and Go. Tests:
+      2823, 2825 (KNOWN-ISSUES row 1054).
+    * Fixed: asn1c: -fopen-type-unknown keeps the value of an open type when
+      the linked object set of the identifier is extensible and has no type
+      (X.681 12.5, 12.9). Test: 2826.
+    * Changed: asn1fix: the value of "Type : Value" is checked against that
+      type with its constraints, in a DEFAULT and in other values (X.681
+      14.8; row 1051), and the constraint of SEQUENCE OF written there applies
+      to the element (X.680 49.2). Tests: 2830 to 2832.
+    * Changed: asn1fix: names which nothing assigns are refused in values,
+      exception specifications and lists of characters (X.680 14.4; rows 501,
+      1005). In the set of a table constraint and in CONSTRAINED BY they are
+      warned of. Tests: 2833 to 2835.
+    * Changed: asn1fix: a table constraint with an object set of another
+      class, or on a type which is no ObjectClassFieldType or INSTANCE OF, is
+      refused (X.682 10.1, 10.4, 10.15; row 1057). Tests: 2836,
+      2837.
+    * Fixed: asn1c: a DEFAULT "Type : Value" of TIME, TIME-OF-DAY, DATE-TIME
+      or RELATIVE-OID included a header which does not exist (row 1058).
+      Test: 2830.
+    * Fixed: asn1p: a selection type is accepted before ":" in the DEFAULT of
+      an open type (X.680 30, X.681 14.6; row 1056). Test: 2830.
+    * Fixed: Go: -Fgo with -R builds modules which use EXTERNAL, EMBEDDED PDV
+      or CHARACTER STRING (row 1059). Test: check-go-omit-support.sh.
+    * Fixed: C and Go: single values of UTCTime and GeneralizedTime types
+      are checked (X.680 51.2), so more values are refused by the constraint
+      check (KNOWN-ISSUES rows 1060, 1062). Test: check-2838.
+    * Changed: asn1fix: "{1,2}" and "{0,0,1,2}" are refused where they are no
+      value (X.680 41.8; row 1063). Test: check-2839.
+    * Changed: asn1fix: a value range of a string type outside FROM, and
+      WITH COMPONENT(S) where REAL has no such constraint, are refused
+      (row 1064). Tests: check-2840, check-2841.
+    * Changed: asn1fix: a DEFAULT or value which is certainly none of the
+      single values of its constructed, time or OBJECT IDENTIFIER type is
+      refused, and "..." adds no value to those listed (X.680 17.14, 25.12;
+      rows 992, 1061). Tests: check-2842, check-2651.
+    * Changed: C and Go: the DEFAULT of a SEQUENCE OF or SET OF a class field
+      is generated (X.681 14.10; row 1065). ENCODINGS CHANGE: DER,
+      canonical PER and OER, and what asn1c writes in BER, basic PER and
+      basic OER, leave a value equal to the DEFAULT out. Code made by an older
+      asn1c reads the new bytes but leaves the member NULL where the sender
+      means the DEFAULT, so generate both ends again. Test: check-2843.
+    * Fixed: asn1fix: MIN and MAX in a range inside FROM are accepted
+      (X.680 51.4.4; row 1066). The string types without value ranges
+      (TeletexString, GraphicString, ...) refuse them as before. Test:
+      check-2844.
+    * Fixed: asn1p: the character string "'" was a syntax error
+      (X.680 12.14.1; row 1067). Test: 2845-apostrophe-string-OK.
+    * Fixed: asn1fix: a refusal inside WITH COMPONENT(S), and a component
+      which REAL does not have, ended with exit 0 (row 1068).
+      Test: check-2844.
+
 
 0.9.31-go.31:
     * Fixed: C: asn_set_add() refuses to grow a list of 2^30 elements: the

@@ -1,0 +1,84 @@
+
+-- OK: Type : Value, the value of an open type, with values of that type
+-- (X.681 14.8) in DEFAULT, value assignments and parameterized instances.
+
+ModuleOpenTypeValue DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+IMPORTS Colour, Small, low FROM ModuleOpenTypeValueTypes;
+CL ::= CLASS { &id INTEGER UNIQUE, &T, &v S OPTIONAL } WITH SYNTAX { ID &id TY &T [ V &v ] }
+Set CL ::= { {ID 1 TY BOOLEAN}, ... }
+Q ::= INTEGER (0..7)
+E ::= ENUMERATED {a, b}
+S ::= SEQUENCE { x CL.&T }
+max INTEGER ::= 7
+seven Q ::= 7
+T ::= SEQUENCE {
+  id CL.&id({Set}),
+  a CL.&T({Set}{@id}) DEFAULT INTEGER (0..max) : 5
+}
+U ::= SEQUENCE {
+  a CL.&T DEFAULT Q : seven,
+  b CL.&T DEFAULT E : b,
+  c CL.&T DEFAULT Colour : red,
+  d CL.&T DEFAULT Small : low,
+  e CL.&T DEFAULT INTEGER {one(1)} (0..7) : one,
+  f CL.&T DEFAULT BIT STRING {k(0)} (SIZE (4)) : {k},
+  g CL.&T DEFAULT IA5String (SIZE (2..3)) (FROM ("abc")) : "abc",
+  h CL.&T DEFAULT SEQUENCE OF INTEGER (0..3) : {1, 2},
+  i CL.&T DEFAULT SEQUENCE SIZE (2) OF E : {a, b},
+  j CL.&T DEFAULT SEQUENCE { x INTEGER (0..3), y E OPTIONAL } : { x 3, y a },
+  k CL.&T DEFAULT CHOICE { x NULL, y Q } : y : 7,
+  l CL.&T DEFAULT NULL : NULL,
+  m CL.&T DEFAULT REAL : 3,
+  n CL.&T DEFAULT OBJECT IDENTIFIER : { iso 3 },
+  o CL.&T DEFAULT OCTET STRING (SIZE (1)) : 'FF'H,
+  p CL.&T DEFAULT S : { x Q : 3 },
+  q CL.&T DEFAULT [5] INTEGER (0..7) : 7,
+  r CL.&T DEFAULT SET OF Q : {0, 7},
+  s CL.&T DEFAULT UTF8String : "any",
+  t CL.&T DEFAULT INTEGER (0 | 9) : 9,
+  u CL.&T DEFAULT SEQUENCE { x ENUMERATED {p, q} } : { x q },
+  v CL.&T DEFAULT SEQUENCE { x INTEGER (0..max) } : { x 7 },
+  w CL.&T DEFAULT SEQUENCE { COMPONENTS OF S2, y BOOLEAN } : { z 1, y TRUE },
+  x CL.&T DEFAULT SEQUENCE { x [0] SEQUENCE { y Colour } } : { x { y green } },
+  y CL.&T DEFAULT SEQUENCE OF CHOICE { p Q, q E } : { p : 3, q : b },
+  z CL.&T DEFAULT SEQUENCE { x SEQUENCE OF SEQUENCE { n INTEGER { big(5) } (big) } } : { x { { n big } } },
+  aa CL.&T DEFAULT SET { x [0] INTEGER DEFAULT 3, y [1] Q OPTIONAL } : { y 2 },
+  ab CL.&T DEFAULT BIT STRING (CONTAINING Q) : CONTAINING 3,
+  ac CL.&T DEFAULT GeneralizedTime : "20200101000000Z",
+  ad CL.&T DEFAULT S2 (WITH COMPONENTS { ..., z (0..3) }) : { z 2 },
+  ae CL.&T DEFAULT TIME : "2027-01-01",
+  af CL.&T DEFAULT RELATIVE-OID : { 1 2 },
+  ag CL.&T DEFAULT TIME-OF-DAY : "12:00:00",
+  ai CL.&T DEFAULT DATE-TIME : "2027-01-01T12:00:00",
+  aj CL.&T DEFAULT c < Ch : 5,
+  ah CL.&T DEFAULT Ch : c : 5
+}
+S2 ::= SEQUENCE { z INTEGER }
+Ch ::= CHOICE { c INTEGER, d BOOLEAN }
+s1 S ::= { x Q : 7 }
+s2 S ::= { x E : a }
+s3 S ::= { x Colour : green }
+s4 S ::= { x S : { x BOOLEAN : TRUE } }
+s5 S ::= { x SEQUENCE OF S : { { x INTEGER (0..7) : 1 } } }
+s6 SEQUENCE OF CL.&T ::= { Q : 1, Small : low, INTEGER (0..max) : seven }
+s7 CHOICE { c CL.&T, d Q } ::= d : 2
+o1 CL ::= { ID 1 TY S V { x Q : 7 } }
+w CL.&T ::= INTEGER (0..7) : 7
+P{INTEGER : n} ::= SEQUENCE { z CL.&T DEFAULT INTEGER (0..n) : 2, y S OPTIONAL }
+P3 ::= P{3}
+PT{TT} ::= SEQUENCE { z CL.&T DEFAULT TT : 2 }
+PT1 ::= PT{Q}
+R{S : s} ::= SEQUENCE { z S DEFAULT s }
+R1 ::= R{ { x Q : 7 } }
+R2 ::= R{ { x INTEGER (0..7) : 0 } }
+s8 S ::= { x SEQUENCE { a ENUMERATED {p, q} } : { a p } }
+s9 S ::= { x SEQUENCE { a Colour, b [1] Small } : { a red, b low } }
+s10 S ::= { x Ch : d : TRUE }
+s11 S ::= { x CHOICE { c S, d INTEGER (0..max) } : c : { x Q : 1 } }
+END
+
+ModuleOpenTypeValueTypes DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+Colour ::= ENUMERATED {red, green}
+Small ::= INTEGER (0..3)
+low Small ::= 0
+END

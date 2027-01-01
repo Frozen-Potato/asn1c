@@ -247,6 +247,10 @@ typedef struct asn1p_expr_s {
 
 	/* Information Object Class table, specific for a class or object set */
     struct asn1p_ioc_table_s *ioc_table;
+    /* The object sets made for this type with the columns "&o.&x" which it
+     * names (X.681 13.2 b); each has the set which it was made from in
+     * "path_of" and the next one in "path_set" */
+    struct asn1p_expr_s *path_of, *path_set;
 
 	/*
 	 * A tag.

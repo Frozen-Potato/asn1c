@@ -340,6 +340,23 @@ enum range_fill_result {
     RFR_FAIL,
     RFR_INCOMPATIBLE
 };
+int
+asn1f_takes_from_range(asn1p_expr_type_e type) {
+	switch((int)type) {
+	case ASN_STRING_IA5String:
+	case ASN_STRING_NumericString:
+	case ASN_STRING_PrintableString:
+	case ASN_STRING_VisibleString:
+	case ASN_STRING_ISO646String:	/* VisibleString */
+	case ASN_STRING_BMPString:
+	case ASN_STRING_UniversalString:
+	case ASN_STRING_UTF8String:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
 static asn1c_integer_t cs_utf8(const unsigned char *b, size_t left, size_t *len);
 static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_range_t *minmax, asn1cnst_edge_t *edge, asn1cnst_range_t *range, enum asn1p_constraint_type_e type, int wide, int lineno, enum cpr_flags cpr_flags) {
 	unsigned char *p, *pend;
@@ -359,7 +376,9 @@ static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_ran
 		edge->value = val->value.v_integer;
 		return RFR_OK;
 	case ATV_MIN:
-		if(type != ACT_EL_RANGE && type != ACT_CT_SIZE) {
+		/* X.680 51.4.4: in FROM, the end of the parent's alphabet */
+		if(type != ACT_EL_RANGE && type != ACT_CT_SIZE
+		   && type != ACT_CT_FROM) {
 			FATAL("MIN invalid for %s constraint at line %d",
 				asn1p_constraint_type2str(type), lineno);
 			return RFR_FAIL;
@@ -369,7 +388,9 @@ static enum range_fill_result _range_fill(asn1p_value_t *val, const asn1cnst_ran
 		edge->lineno = lineno;	/* Restore lineno */
 		return RFR_OK;
 	case ATV_MAX:
-		if(type != ACT_EL_RANGE && type != ACT_CT_SIZE) {
+		/* X.680 51.4.4: in FROM, the end of the parent's alphabet */
+		if(type != ACT_EL_RANGE && type != ACT_CT_SIZE
+		   && type != ACT_CT_FROM) {
 			FATAL("MAX invalid for %s constraint at line %d",
 				asn1p_constraint_type2str(type), lineno);
 			return RFR_FAIL;
@@ -2874,6 +2895,22 @@ asn1constraint_compute_constraint_range(
         range->incompatible = 1;
         return range;
     }
+
+	/* the types which take MIN or MAX, as a range, within FROM */
+	if(requested_ct_type == ACT_CT_FROM
+	   && (vmin->type == ATV_MIN || vmin->type == ATV_MAX
+	       || vmax->type == ATV_MIN || vmax->type == ATV_MAX)
+	   && !asn1f_takes_from_range(expr_type)) {
+		FATAL("%s invalid for %s constraint at line %d: %s takes no "
+		      "value range (X.680 51.4.2)",
+		      vmin->type == ATV_MIN || vmin->type == ATV_MAX
+		      ? "MIN" : "MAX",
+		      asn1p_constraint_type2str(requested_ct_type),
+		      ct->_lineno, ASN_EXPR_TYPE2STR(expr_type));
+		_range_free(range);
+		errno = EPERM;
+		return NULL;
+	}
 
     _range_free(range);
 	range = _range_new();

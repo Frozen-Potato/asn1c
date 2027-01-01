@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- isg26-tsg-mod
+-- Table constraints on a value set field taken through link fields (X.682
+-- 10.6 c, 10.19 b; X.681 13.4).
+ModuleLinkFieldValueSetOK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2825 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+IN ::= CLASS { &Vs INTEGER OPTIONAL } WITH SYNTAX { [VS &Vs] }
+A ::= CLASS { &id INTEGER UNIQUE, &o IN OPTIONAL, &Os IN OPTIONAL } WITH SYNTAX { ID &id [O &o] [OS &Os] }
+x IN ::= { VS {1..3} }
+y IN ::= { VS {7 | 9} }
+z IN ::= { }
+S A ::= { { ID 1 O x OS {x|y} } | { ID 2 O y } | { ID 3 } | { ID 4 O z } }
+T ::= SEQUENCE { i A.&id ({S}), n A.&o.&Vs ({S}{@i}) OPTIONAL }
+U ::= SEQUENCE { n A.&o.&Vs ({S}) }
+W ::= SEQUENCE { i A.&id ({S}), n A.&Os.&Vs ({S}{@i}) OPTIONAL }
+END

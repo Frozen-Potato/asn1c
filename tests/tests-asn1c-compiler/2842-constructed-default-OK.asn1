@@ -1,0 +1,39 @@
+-- OK: Everything is fine
+
+-- X.680 25.12, 51.2: a DEFAULT or value equal to one of the single values of
+-- a constructed type, however it is written, must be accepted.
+ModuleConstructedDefault
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2842 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+Seq ::= SEQUENCE { a INTEGER }
+Bag ::= SET OF INTEGER
+Opt ::= SEQUENCE { a INTEGER DEFAULT 5 }
+Set ::= SET { a INTEGER, b BOOLEAN }
+
+More ::= SEQUENCE { a INTEGER, r REAL OPTIONAL }
+Bits ::= SEQUENCE { a INTEGER, b BIT STRING }
+Reals ::= SET OF REAL
+Text ::= SEQUENCE { s IA5String, a INTEGER }
+
+one Seq ::= {a 2}
+
+Record ::= SEQUENCE {
+	a	Seq ({a 1} | {a 2}) DEFAULT {a 2},
+	b	Bag ({1, 2}) DEFAULT {2, 1},
+	c	Opt ({a 5}) DEFAULT {},
+	d	Opt ({}) DEFAULT {a 5},
+	e	Set ({a 1, b TRUE}) DEFAULT {b TRUE, a 1},
+	f	Seq ({a 2}) DEFAULT one,
+	g	Seq ({a 1}, ..., {a 3}) DEFAULT {a 3},
+	h	Seq (ALL EXCEPT {a 1}) DEFAULT {a 2},
+	i	Seq (({a 1} | {a 2}) EXCEPT {a 1}) DEFAULT {a 2},
+	j	More ({a 1, r 1.5}) DEFAULT {a 1, r {mantissa 3, base 2, exponent -1}},
+	k	More (ALL EXCEPT {a 1, r 1.5}) DEFAULT {a 1, r 2.5},
+	l	Bits ({a 1, b '1010'B}) DEFAULT {a 1, b 'A'H},
+	m	Reals ({1.5, 2.5}) DEFAULT {2.5, 1.5},
+	n	Text ({s {"a","b"}, a 1}) DEFAULT {s "ab", a 1}
+}
+
+END

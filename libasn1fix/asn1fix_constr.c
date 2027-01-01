@@ -990,6 +990,21 @@ _asn1f_constraint_selections(arg_t *arg, asn1p_constraint_t *ct) {
 	return r_value;
 }
 
+/* The type before ":" in a DEFAULT of an open type: x < Ch : 2 */
+static int
+_asn1f_default_selection(arg_t *arg) {
+	const asn1p_value_t *dv = arg->expr->marker.default_value;
+	asn1p_expr_t *t;
+	arg_t targ = *arg;
+
+	if(!dv || dv->type != ATV_OPEN_TYPE) return 0;
+	t = dv->value.open_type.type->value.v_type;
+	if(!t->module) t->module = arg->mod;
+	if(!t->parent_expr) t->parent_expr = arg->expr;
+	targ.expr = t;
+	return asn1f_recurse_expr(&targ, asn1f_fix_selection) ? -1 : 0;
+}
+
 /* Replacements in progress: a type which contains itself has no end */
 int
 asn1f_fix_selection(arg_t *arg) {
@@ -1000,8 +1015,11 @@ asn1f_fix_selection(arg_t *arg) {
 	const asn1p_expr_t *p;
 	int inside = 0;
 
-	if(!expr->selection)
-		return _asn1f_constraint_selections(arg, expr->constraints);
+	if(!expr->selection) {
+		ret = _asn1f_constraint_selections(arg, expr->constraints);
+		if(_asn1f_default_selection(arg)) ret = -1;
+		return ret;
+	}
 	/* inside the types which earlier selections brought */
 	for(p = expr->parent_expr; p; p = p->parent_expr)
 		if(p->_mark & TM_SELECTED) inside++;

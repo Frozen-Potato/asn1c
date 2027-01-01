@@ -194,6 +194,10 @@ char *go_conv_ioc_rename(char *s, const char *spec_cid);
 /* 1 iff the open type member of an IOC spec node is OPTIONAL (a pointer
  * slot, NULL = absent); 0 when not or unrecorded. */
 int go_conv_ioc_value_opt(const char *spec_cid);
+/* Appends to rows the rows without a type; returns the new count */
+int go_conv_ioc_add_bare_rows(const char *spec_cid, const conv_ioc_row **rows,
+                              int nrows);
+extern int g_go_conv_n_bare;
 /* 1 iff the member with C token tok of an IOC spec node is none of the id,
  * the criticality and the open type (an ordinary member). */
 int go_conv_ioc_is_extra(const conv_ioc_row *r, const char *tok);

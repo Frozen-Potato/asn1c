@@ -920,6 +920,10 @@ asn1f_fix_dereference_defaults_ex(arg_t *arg, const char *param_of,
 		case ATV_REFERENCED:
 			break;
 		}
+		/* "DEFAULT obj" of an object field is an object, no value
+		 * (X.681 9.10): asn1f_check_class_object() looks it up */
+		if(expr->expr_type == A1TC_CLASSFIELD_OFS)
+			return r_value;
 
 
 		if(expr->expr_type == A1TC_CLASSFIELD_FTVFS) {

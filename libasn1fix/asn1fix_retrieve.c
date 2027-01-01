@@ -999,7 +999,8 @@ asn1f_find_terminal_thing(arg_t *arg, asn1p_expr_t *expr, enum ftt_what what) {
         return NULL;
     }
 
-    if(what != FTT_CLASS && !arg->opaque_instances) tc->_type_referenced = 1;
+    if(what != FTT_CLASS && !arg->opaque_instances && !arg->check_only)
+		tc->_type_referenced = 1;
 
     if((what == FTT_CONSTR_TYPE) && (tc->constraints)) {
         return tc;

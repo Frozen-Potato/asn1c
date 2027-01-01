@@ -27,9 +27,6 @@ u U ::= { a 0, b "zzx" }
 V{UTF8String:p} ::= UTF8String (ALL EXCEPT (({ p, "x" })))
 X ::= V{"ab"}
 x X ::= "zzx"
-Y{UTF8String:p} ::= UTF8String ("ok" | ({ p, missing }))
-Z ::= Y{"ab"}
-z Z ::= "unproven"
 END
 Definition DEFINITIONS ::= BEGIN
 EXPORTS G;

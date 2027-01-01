@@ -1,0 +1,17 @@
+
+-- OK: Everything is fine
+
+-- isg26-tsg-mod
+-- An identifier of the set whose linked object set has no object: any type
+-- (X.681 12.5, 12.9), which -fopen-type-unknown keeps.
+ModuleLinkFieldUnknownTypeOK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2826 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+ERR ::= CLASS { &code INTEGER UNIQUE, &Par } WITH SYNTAX { CODE &code PAR &Par }
+C ::= CLASS { &id INTEGER UNIQUE, &Errs ERR } WITH SYNTAX { ID &id ERRS &Errs }
+S C ::= { { ID 1 ERRS {...} } | { ID 2 ERRS {{ CODE 2 PAR INTEGER }} } }
+T ::= SEQUENCE { i C.&id ({S}), a C.&Errs.&Par ({S}{@i}) }
+END

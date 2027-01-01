@@ -1,0 +1,51 @@
+
+-- OK: Everything is fine
+
+-- isg26-tsg-mod
+-- Each T has table constraints through link fields, each F the same ones
+-- on a class written with one object for each row of the associated table
+-- (X.681 13.4): the encodings must be equal.
+
+ModuleLinkFieldTableFlatOK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2822 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+ERR ::= CLASS { &code INTEGER UNIQUE, &Par OPTIONAL, &Vals INTEGER OPTIONAL } WITH SYNTAX { CODE &code [PAR &Par] [VALS &Vals] }
+OP ::= CLASS { &id INTEGER UNIQUE, &Arg OPTIONAL, &err ERR OPTIONAL, &Errs ERR OPTIONAL, &Linked OP OPTIONAL }
+ WITH SYNTAX { ID &id [ARG &Arg] [ERR &err] [ERRS &Errs] [LINKED &Linked] }
+e1 ERR ::= { CODE 1 PAR BOOLEAN }
+e2 ERR ::= { CODE 2 PAR IA5String }
+e3 ERR ::= { CODE 3 PAR INTEGER }
+o1 OP ::= { ID 1 ARG INTEGER ERR e1 ERRS {e1|e2} }
+o2 OP ::= { ID 2 ARG BOOLEAN ERR e2 ERRS {e3} LINKED {o1} }
+o3 OP ::= { ID 3 }
+Ops OP ::= { o1 | o2 | o3 }
+OpsX OP ::= { o1 | o2 | o3, ... }
+U ::= CLASS { &id INTEGER UNIQUE, &c INTEGER OPTIONAL, &P OPTIONAL } WITH SYNTAX { ID &id [C &c] [P &P] }
+M ::= CLASS { &id INTEGER, &c INTEGER OPTIONAL, &P OPTIONAL } WITH SYNTAX { ID &id [C &c] [P &P] }
+Fe U ::= { {ID 1 C 1 P BOOLEAN} | {ID 2 C 2 P IA5String} | {ID 3} }
+Fs M ::= { {ID 1 C 1 P BOOLEAN} | {ID 1 C 2 P IA5String} | {ID 2 C 3 P INTEGER} | {ID 3} }
+Fl M ::= { {ID 2 C 1 P BOOLEAN} | {ID 2 C 2 P IA5String} | {ID 1} | {ID 3} }
+Flist M ::= { {ID 1 C 1} | {ID 2 C 2} | {ID 3} }
+T1 ::= SEQUENCE { a OP.&err.&code ({Ops}) }
+F1 ::= SEQUENCE { a U.&c ({Fe}) }
+T2 ::= SEQUENCE { a OP.&Errs.&code ({Ops}) }
+F2 ::= SEQUENCE { a M.&c ({Fs}) }
+T3 ::= SEQUENCE { i OP.&id ({Ops}), a OP.&err.&Par ({Ops}{@i}) OPTIONAL }
+F3 ::= SEQUENCE { i U.&id ({Fe}), a U.&P ({Fe}{@i}) OPTIONAL }
+T4 ::= SEQUENCE { i OP.&id ({Ops}), a OP.&Errs.&code ({Ops}{@i}) OPTIONAL, v OP.&Errs.&Par ({Ops}{@i,@a}) OPTIONAL }
+F4 ::= SEQUENCE { i M.&id ({Fs}), a M.&c ({Fs}{@i}) OPTIONAL, v M.&P ({Fs}{@i,@a}) OPTIONAL }
+T5 ::= SEQUENCE { c OP.&err.&code ({Ops}), a OP.&err.&Par ({Ops}{@c}) }
+F5 ::= SEQUENCE { c U.&c ({Fe}), a U.&P ({Fe}{@c}) }
+T6 ::= SET { i [0] OP.&id ({Ops}), a [1] OP.&err.&Par ({Ops}{@i}) }
+F6 ::= SET { i [0] U.&id ({Fe}), a [1] U.&P ({Fe}{@i}) }
+T7 ::= SEQUENCE { i OP.&id ({Ops}), s CHOICE { x [0] OP.&err.&Par ({Ops}{@i}), y [1] NULL }, q SEQUENCE { w OP.&err.&code ({Ops}{@i}) } OPTIONAL }
+F7 ::= SEQUENCE { i U.&id ({Fe}), s CHOICE { x [0] U.&P ({Fe}{@i}), y [1] NULL }, q SEQUENCE { w U.&c ({Fe}{@i}) } OPTIONAL }
+T8 ::= SEQUENCE { i OP.&id ({Ops}), a OP.&Linked.&Errs.&code ({Ops}{@i}) OPTIONAL, v OP.&Linked.&Errs.&Par ({Ops}{@i,@a}) OPTIONAL }
+F8 ::= SEQUENCE { i M.&id ({Fl}), a M.&c ({Fl}{@i}) OPTIONAL, v M.&P ({Fl}{@i,@a}) OPTIONAL }
+T9 ::= SEQUENCE { i OP.&id ({Ops}), a SEQUENCE OF OP.&Errs.&code ({Ops}{@i}) }
+F9 ::= SEQUENCE { i M.&id ({Fs}), a SEQUENCE OF M.&c ({Fs}{@i}) }
+P{OP:S} ::= SEQUENCE { i OP.&id ({S}), a OP.&err.&Par ({S}{@i}) OPTIONAL }
+Tp ::= P{{Ops}}
+END

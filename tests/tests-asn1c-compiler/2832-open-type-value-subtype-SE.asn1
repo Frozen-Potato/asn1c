@@ -1,0 +1,13 @@
+
+-- SE: a component of a value whose type is open is a value of the type
+-- written before it (X.681 14.8).
+
+ModuleOpenTypeValueSubtype DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &T }
+S ::= SEQUENCE { a CL.&T }
+
+s S ::= { a INTEGER (0..7) : 9 }
+l SEQUENCE OF CL.&T ::= { INTEGER (0..7) : 9 }
+
+END

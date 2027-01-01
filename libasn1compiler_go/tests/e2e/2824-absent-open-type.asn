@@ -1,0 +1,28 @@
+-- An OPTIONAL open type absent with an id whose object has no setting for the
+-- type field (X.682 10.17).
+
+AbsentOpen DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+C ::= CLASS { &id INTEGER UNIQUE, &T OPTIONAL } WITH SYNTAX { ID &id [TYPE &T] }
+S C ::= { { ID 1 TYPE BOOLEAN } | { ID 3 } }
+
+D ::= CLASS { &id OBJECT IDENTIFIER UNIQUE, &T OPTIONAL }
+    WITH SYNTAX { ID &id [TYPE &T] }
+U D ::= { { ID { 1 2 } TYPE BOOLEAN } | { ID { 1 3 } } }
+
+E ::= CLASS { &id OCTET STRING UNIQUE, &T OPTIONAL }
+    WITH SYNTAX { ID &id [TYPE &T] }
+V E ::= { { ID '01'H TYPE BOOLEAN } | { ID '03'H } }
+
+ERR ::= CLASS { &code INTEGER UNIQUE, &Par OPTIONAL } WITH SYNTAX { CODE &code [PAR &Par] }
+OP ::= CLASS { &id INTEGER UNIQUE, &err ERR OPTIONAL } WITH SYNTAX { ID &id [ERR &err] }
+e1 ERR ::= { CODE 1 PAR BOOLEAN }
+e2 ERR ::= { CODE 2 }
+Ops OP ::= { { ID 1 ERR e1 } | { ID 2 ERR e2 } | { ID 3 } }
+
+AbInt ::= SEQUENCE { i C.&id ({S}), a C.&T ({S}{@i}) OPTIONAL }
+AbOid ::= SEQUENCE { i D.&id ({U}), a D.&T ({U}{@i}) OPTIONAL }
+AbOct ::= SEQUENCE { i E.&id ({V}), a E.&T ({V}{@i}) OPTIONAL }
+AbLink ::= SEQUENCE { i OP.&id ({Ops}), a OP.&err.&Par ({Ops}{@i}) OPTIONAL }
+
+END

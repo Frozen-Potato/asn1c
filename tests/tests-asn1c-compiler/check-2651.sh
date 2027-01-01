@@ -36,5 +36,8 @@ refused 'OBJECT IDENTIFIER (s)' '{1 0 4}'
 refused 'OBJECT IDENTIFIER ({1 0 3})' 'w'
 refused 'OBJECT IDENTIFIER ({iso standard 3})' '{1 0 3 1}'
 refused 'RELATIVE-OID ({1 0 3})' '{1 0 4}'
+# "..." adds no value to those listed (X.680 17.14)
+refused 'OBJECT IDENTIFIER ({1 0 3}, ...)' '{1 0 4}'
+refused 'RELATIVE-OID ({1 0 3}, ...)' '{1 0 4}'
 
 exit $fail

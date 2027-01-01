@@ -1,7 +1,6 @@
 -- The valid neighbours of 1070-cl-undef-SE: the names are defined (also
 -- imported), or the template of a parameterized type names its dummy
--- reference. An unknown name in the constraint of a type stays unjudged, as
--- 750-charlist-constraints-OK shows.
+-- reference.
 ClOk1070 DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN
 	IMPORTS imp1070 FROM Cl1070c;
@@ -18,7 +17,6 @@ BEGIN
 	VS1070o UTF8String ::= { "b" | { "a", ch1070 } }
 	Tp1070o { UTF8String : p } ::= SEQUENCE { s UTF8String DEFAULT { "a", p } }
 	U1070o ::= Tp1070o { "x" }
-	Unk1070o ::= UTF8String ("ab" | { "a", unknown1070 })
 END
 Cl1070c DEFINITIONS AUTOMATIC TAGS ::=
 BEGIN

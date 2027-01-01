@@ -497,6 +497,7 @@ asn1p_expr_free(asn1p_expr_t *expr) {
 		asn1p_value_free(expr->exception);
 		asn1p_value_free(expr->marker.default_value);
 		asn1p_wsyntx_free(expr->with_syntax);
+	asn1p_expr_free(expr->path_set);
 		if(expr->specializations.pspec) {
 			int pspec;
 			for(pspec = 0; pspec < expr->specializations.pspecs_count; pspec++) {

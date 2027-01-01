@@ -1899,7 +1899,8 @@ ioc_node_to_body(void *t) {
     char *s = go_cstrdup("");
     /* collect this spec node's rows */
     /* one slot for each row of the tables (no limit on their number) */
-    const conv_ioc_row **rows = malloc(((size_t)g_go_conv_n_iocs + 1)
+    const conv_ioc_row **rows = malloc(((size_t)g_go_conv_n_iocs
+                                        + g_go_conv_n_bare + 1)
                                        * sizeof(*rows));
     int nrows = 0;
     if(!rows) {
@@ -1937,6 +1938,8 @@ ioc_node_to_body(void *t) {
     char *idsw = pk ? go_cstrdup("        switch (row_) {\n")
                     : go_cfmt("        switch (in->%s) {\n", id_member);
     char *rowsel;
+    char *absel = NULL;   /* the row selection where the open type is absent */
+    int nabs = 0;         /* rows of the ids which may go without it */
     char *idcopy = pk ? ioc_pk_id_to(t, id_member) : go_cstrdup("");
     char *tpcopy = go_cstrdup("");   /* the id copy a row selection on the
                                       * tree id makes itself */
@@ -1951,6 +1954,11 @@ ioc_node_to_body(void *t) {
         rowsel = pk ? go_conv_ioc_row_select(rows, nrows, acc_, tacc_, td_,
                                              tp ? idcopy : "")
                     : go_cstrdup("");
+        /* after the rows with a type, those without one (X.682 10.17) */
+        nabs = go_conv_ioc_add_bare_rows(cid, rows, nrows);
+        absel = pk ? go_conv_ioc_row_select(rows, nabs, acc_, tacc_, td_,
+                                            tp ? idcopy : "")
+                   : go_cstrdup("");
         if(tp) { free(tpcopy); tpcopy = idcopy; idcopy = go_cstrdup(""); }
         free(acc_); free(tacc_); free(td_);
     }
@@ -1969,9 +1977,9 @@ ioc_node_to_body(void *t) {
     if(vopt) {
         { char *_cf = go_cfmt("    if (!in->value) {\n"); s = go_ca(s, _cf); free(_cf); }
         if(!unk_pm) {
-            s = go_ca(s, rowsel);
+            s = go_ca(s, absel);
             s = go_ca(s, idsw);
-            for(int i = 0; i < nrows; i++) {
+            for(int i = 0; i < nabs; i++) {
                 int dupid = 0;
                 for(int j = 0; j < i && !pk; j++)
                     if(rows[j]->id == rows[i]->id) { dupid = 1; break; }
@@ -2206,7 +2214,7 @@ ioc_node_to_body(void *t) {
         { char *_cf = go_cfmt("        }\n"); s = go_ca(s, _cf); free(_cf); }
         { char *_cf = go_cfmt("    }\n"); s = go_ca(s, _cf); free(_cf); }
     }
-    free(idsw); free(rowsel); free(idcopy); free(tpcopy);
+    free(idsw); free(absel); free(rowsel); free(idcopy); free(tpcopy);
     free(prbase); free(tb_); free(label);
     if(vopt) {
         /* the slot is a pointer on both sides; allocate the tree's before

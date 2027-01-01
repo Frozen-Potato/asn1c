@@ -1593,8 +1593,12 @@ done:
 	{
 		char *text = NULL;
 		size_t len = 0;
-		const int type = ahead[used - 1].token
-			== TOK_typefieldreference;
+		int type = ahead[used - 1].token == TOK_typefieldreference;
+		/* after an object set field no value is taken but a value
+		 * set, which is written as a type (X.681 15.5, Table 1) */
+		for(i = 0; i < used - 2; i += 2)
+			if(ahead[i + 1].token == TOK_typefieldreference)
+				type = 1;
 		append(&text, &len, id.tv_str);
 		for(i = 0; i < used; i += 2) {
 			append(&text, &len, ".");

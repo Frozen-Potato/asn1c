@@ -1,0 +1,41 @@
+
+-- OK: Everything is fine
+
+-- isg26-tsg-mod
+-- Table constraints through link fields (X.682 10.6, 10.19, 10.20; X.681
+-- 12.9, 13.4).
+
+ModuleLinkFieldTableOK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2821 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+ERR ::= CLASS { &code INTEGER UNIQUE, &Par OPTIONAL, &Vals INTEGER OPTIONAL, &d INTEGER DEFAULT 4 } WITH SYNTAX { CODE &code [PAR &Par] [VALS &Vals] [D &d] }
+OP ::= CLASS { &id INTEGER UNIQUE, &Arg OPTIONAL, &err ERR OPTIONAL, &Errs ERR OPTIONAL, &Linked OP OPTIONAL }
+ WITH SYNTAX { ID &id [ARG &Arg] [ERR &err] [ERRS &Errs] [LINKED &Linked] }
+e1 ERR ::= { CODE 1 PAR BOOLEAN VALS {10|11} D 7 }
+e2 ERR ::= { CODE 2 PAR IA5String VALS {20} }
+o1 OP ::= { ID 1 ERR e1 ERRS {e1|e2} }
+o3 OP ::= { ID 3 }
+o4 OP ::= { ID 4 ERRS {e1, ...} }
+o5 OP ::= { ID 5 LINKED {o6} }
+o6 OP ::= { ID 6 LINKED {o5} }
+o7 OP ::= { ID 7 LINKED {o1 | o8} }
+o8 OP ::= { ID 8 ERRS {e1} }
+o9 OP ::= { ID 9 ERR e2 }
+X OP ::= { o1 | o3, ... }
+L OP ::= { o4 | o1 }
+C OP ::= { o5 | o6 }
+D OP ::= { o7 }
+N OP ::= { o1 | o3 | o9 }
+Fl ::= SEQUENCE { n SEQUENCE { i M.&id ({Fm}) }, s SEQUENCE OF M.&P ({Fm}{@n.i}) }
+M ::= CLASS { &id INTEGER, &P OPTIONAL } WITH SYNTAX { ID &id [P &P] }
+Fm M ::= { {ID 1 P BOOLEAN} | {ID 1 P IA5String} | {ID 3} }
+TX ::= SEQUENCE { i OP.&id ({X}), a OP.&Errs.&code ({X}{@i}) OPTIONAL, v OP.&Errs.&Par ({X}{@i,@a}) OPTIONAL }
+TL ::= SEQUENCE { i OP.&id ({L}), a OP.&Errs.&code ({L}{@i}) OPTIONAL, v OP.&Errs.&Par ({L}{@i,@a}) OPTIONAL }
+TC ::= SEQUENCE { i OP.&id ({C}), a OP.&Linked.&Linked.&id ({C}{@i}) }
+TD ::= SEQUENCE { i OP.&id ({D}), a OP.&Linked.&Errs.&code ({D}{@i}), v OP.&Linked.&Errs.&Par ({D}{@i,@a}) OPTIONAL }
+TE ::= SEQUENCE { i OP.&id ({N}), a OP.&err.&d ({N}{@i}) OPTIONAL }
+TN ::= SEQUENCE { n SEQUENCE { i OP.&id ({N}) }, s SEQUENCE OF OP.&Errs.&Par ({N}{@n.i}) }
+TO ::= SEQUENCE { a OP.&err.&code ({N}), b OP.&Errs.&code ({X}) }
+END

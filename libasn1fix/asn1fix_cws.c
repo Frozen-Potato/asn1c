@@ -36,6 +36,9 @@ _asn1f_cell_inline_composite(asn1p_expr_type_e t) {
 }
 static int _asn1f_field_has_class_type(arg_t *arg, const asn1p_expr_t *field);
 static int _asn1f_isident(int c);
+static int _asn1f_takes_links(const asn1p_constraint_t *ct);
+static asn1p_expr_t *_asn1f_class_named(arg_t *arg, asn1p_module_t *mod,
+        asn1p_expr_t *expr);
 static int _asn1f_text_add(char **out, size_t *len, const char *t, size_t n);
 static asn1p_expr_t *_asn1f_setting_symbol(arg_t *arg, const char *name);
 static int _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell, const uint8_t *buf, const uint8_t *bend);
@@ -59,6 +62,7 @@ static char *_asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
 static int _asn1f_pset_param_raw(arg_t *arg, asn1p_module_t *pmod,
                                  const struct asn1p_param_s *p);
 static asn1p_ioc_table_t *_ot_copy(const asn1p_ioc_table_t *t);
+static const asn1p_ref_t *_objset_element_ref(const asn1p_constraint_t *ct);
 
 /* Set while the text of an object is read again, for a check only */
 static int _cell_reading_again;
@@ -481,6 +485,7 @@ _asn1f_is_ioc_row_duplicate(asn1p_ioc_table_t *it, asn1p_ioc_row_t *row) {
             continue;
         case 0:
             _asn1f_merge_settings(it->row[i], row);
+            asn1p_ioc_row_add_objects(it->row[i], row);
             return 1; /* Duplicate! */
         }
     }
@@ -726,14 +731,30 @@ _objset_find_complex(const asn1p_constraint_t *ct) {
     return NULL;
 }
 
+/* Is "obj.&o" or "Set.&Os" an element here (X.681 15)? */
+static int
+_asn1f_takes_links(const asn1p_constraint_t *ct) {
+    const asn1p_ref_t *ref = _objset_element_ref(ct);
+    if(ref) {
+        for(size_t i = 1; i < ref->comp_count && i <= 2; i++)
+            if(ref->components[i].name[0] == '&') return 1;
+    }
+    for(size_t i = 0; i < ct->el_count; i++)
+        if(_asn1f_takes_links(ct->elements[i])) return 1;
+    return 0;
+}
+
 int
 asn1f_object_set_is_arithmetic(arg_t *arg, const asn1p_constraint_t *ct) {
     asn1p_expr_t *expr = arg->expr;
     asn1p_expr_t *eclass;
 
     if(!ct || ct != expr->constraints) return 0;
-    /* Once evaluated, the references may be resolved for the printed form */
-    if(expr->ioc_table && expr->ioc_table->state == 2) return 0;
+    /* Once evaluated, the references may be resolved for the printed form;
+     * not what is taken from objects, which is no name of a value or type */
+    if(expr->ioc_table && expr->ioc_table->state == 2
+       && !_asn1f_takes_links(ct))
+        return 0;
     if(expr->meta_type != AMT_VALUESET || expr->expr_type != A1TC_REFERENCE
        || expr->value)
         return 0;
@@ -767,7 +788,12 @@ _ot_row_same(const asn1p_ioc_row_t *a, const asn1p_ioc_row_t *b) {
     for(size_t i = 0; i < a->columns; i++) {
         asn1p_expr_t *va = a->column[i].value;
         asn1p_expr_t *vb = b->column[i].value;
-        if(!va && !vb) continue;
+        if(!va && !vb) {
+            /* a value set is kept as text */
+            const char *s = a->column[i].setting, *t = b->column[i].setting;
+            if((s || t) && (!s || !t || strcmp(s, t))) return 0;
+            continue;
+        }
         if(!va || !vb) return 0;
         if(asn1p_expr_compare(va, vb) == 0) continue;
         if(va->value && vb->value
@@ -780,35 +806,159 @@ _ot_row_same(const asn1p_ioc_row_t *a, const asn1p_ioc_row_t *b) {
     return 1;
 }
 
+/* The row of rows with the values of this one, else n */
+static size_t
+_ot_find(const asn1p_ioc_row_t *const *rows, size_t n,
+         const asn1p_ioc_row_t *row) {
+    for(size_t i = 0; i < n; i++) {
+        if(_ot_row_same(rows[i], row)) return i;
+    }
+    return n;
+}
+
+/* Above 0 while two objects are compared by what their links lead to */
+static int g_comparing;
+
+static int _asn1f_same_object(asn1p_ioc_row_t *a, asn1p_ioc_row_t *b);
+
+/* Is the object a one of those of the rows of t? 1, 0, -1: cannot tell */
+static int
+_asn1f_object_in(asn1p_ioc_row_t *a, const asn1p_ioc_table_t *t) {
+    int found = 0;
+    for(size_t i = 0; i < t->rows; i++) {
+        if(!_ot_row_same(a, t->row[i])) continue;
+        for(asn1p_ioc_row_t *o = t->row[i]; o; o = o->twin) {
+            int same = _asn1f_same_object(a, o);
+            if(same == 1) return 1;
+            if(same < 0) found = -1;
+        }
+    }
+    return found;
+}
+
+/*
+ * Two objects with the same values are one when their object and object set
+ * fields lead to the same objects, however that is written (X.681 13.4).
+ * 1: one, 0: two, -1: this cannot be told.
+ */
+static int
+_asn1f_same_object(asn1p_ioc_row_t *a, asn1p_ioc_row_t *b) {
+    /* pairs being compared are taken to be the same: objects which refer
+     * to one another are told apart by something else, if at all */
+    static const asn1p_ioc_row_t *pairs[64][2];
+    static unsigned npairs;
+    int result = 1;
+
+    if(asn1p_ioc_row_same_links(a, b)) return 1;
+    if(!g_ot_arg || npairs == 64) return -1;
+    for(unsigned d = 0; d < npairs; d++)
+        if(asn1p_ioc_row_same_links(pairs[d][0], a)
+           && asn1p_ioc_row_same_links(pairs[d][1], b))
+            return 1;
+    pairs[npairs][0] = a;
+    pairs[npairs][1] = b;
+    npairs++;
+    g_comparing++;
+    for(size_t c = 0; result && c < a->columns; c++) {
+        asn1p_expr_t *field = a->column[c].field;
+        asn1p_ioc_table_t *ta, *tb;
+        if(field->expr_type != A1TC_CLASSFIELD_OFS
+           && field->expr_type != A1TC_CLASSFIELD_OSFS)
+            continue;
+        ta = asn1f_row_link_table(g_ot_arg, g_ot_arg->expr,
+                 field->parent_expr, a, field->Identifier,
+                 g_ot_arg->expr->_lineno, NULL);
+        tb = asn1f_row_link_table(g_ot_arg, g_ot_arg->expr,
+                 field->parent_expr, b, field->Identifier,
+                 g_ot_arg->expr->_lineno, NULL);
+        if(!ta || !tb) {
+            result = -1;
+        } else {
+            for(int side = 0; result && side < 2; side++) {
+                const asn1p_ioc_table_t *from = side ? tb : ta;
+                const asn1p_ioc_table_t *in = side ? ta : tb;
+                for(size_t i = 0; result && i < from->rows; i++)
+                    for(asn1p_ioc_row_t *o = from->row[i]; result && o;
+                        o = o->twin) {
+                        int found = _asn1f_object_in(o, in);
+                        if(found != 1) result = found;
+                    }
+            }
+        }
+        asn1p_ioc_table_free(ta);
+        asn1p_ioc_table_free(tb);
+    }
+    g_comparing--;
+    npairs--;
+    return result;
+}
+
+/* A row which is there already takes the objects of this one */
 static int
 _ot_has(const asn1p_ioc_row_t *const *rows, size_t n,
         const asn1p_ioc_row_t *row) {
-    for(size_t i = 0; i < n; i++) {
-        if(_ot_row_same(rows[i], row)) return 1;
-    }
-    return 0;
+    size_t i = _ot_find(rows, n, row);
+    if(i == n) return 0;
+    asn1p_ioc_row_add_objects((asn1p_ioc_row_t *)(uintptr_t)rows[i], row);
+    return 1;
 }
 
 enum objset_op { OSO_UNION, OSO_INTERSECTION, OSO_EXCEPT };
 
-/* Rows of the operation on a[0..na) and b[0..nb), no duplicates. */
+/*
+ * A copy of the row a with those of its objects which are (keep) or are not
+ * objects of the row of b with its values; NULL: none.
+ */
+static asn1p_ioc_row_t *
+_ot_select(const asn1p_ioc_row_t *a, const asn1p_ioc_row_t *b, int keep) {
+    asn1p_ioc_row_t *row = asn1p_ioc_row_clone(
+        (asn1p_ioc_row_t *)(uintptr_t)a);
+    asn1p_ioc_row_t **link = &row;
+
+    while(*link) {
+        asn1p_ioc_row_t *o = *link;
+        int in = 0;
+        for(const asn1p_ioc_row_t *q = b; q && !in; q = q->twin)
+            /* (what cannot be told is one object) */
+            in = _asn1f_same_object(o, (asn1p_ioc_row_t *)(uintptr_t)q) != 0;
+        if(in == keep) {
+            link = &o->twin;
+        } else {
+            *link = o->twin;
+            o->twin = NULL;
+            asn1p_ioc_row_delete(o);
+        }
+    }
+    return row;
+}
+
+/* Rows of the operation on a[0..na) and b[0..nb), no duplicates; new ones. */
 static size_t
 _ot_apply(enum objset_op op, const asn1p_ioc_row_t *const *a, size_t na,
           const asn1p_ioc_row_t *const *b, size_t nb,
-          const asn1p_ioc_row_t **out) {
+          asn1p_ioc_row_t **out) {
     size_t n = 0;
-    for(size_t i = 0; i < na; i++) {
-        int in_b = _ot_has(b, nb, a[i]);
-        if(op == OSO_INTERSECTION && !in_b) continue;
-        if(op == OSO_EXCEPT && in_b) continue;
-        if(!_ot_has((const asn1p_ioc_row_t *const *)out, n, a[i]))
-            out[n++] = a[i];
-    }
-    if(op == OSO_UNION) {
-        for(size_t i = 0; i < nb; i++) {
-            if(!_ot_has((const asn1p_ioc_row_t *const *)out, n, b[i]))
-                out[n++] = b[i];
+    for(size_t k = 0; k < na + (op == OSO_UNION ? nb : 0); k++) {
+        const asn1p_ioc_row_t *from = k < na ? a[k] : b[k - na];
+        asn1p_ioc_row_t *row;
+        if(op == OSO_UNION) {
+            row = NULL;
+        } else {
+            size_t j = _ot_find(b, nb, from);
+            if(j == nb && op == OSO_INTERSECTION) continue;
+            row = j < nb ? _ot_select(from, b[j], op == OSO_INTERSECTION)
+                         : asn1p_ioc_row_clone(
+                               (asn1p_ioc_row_t *)(uintptr_t)from);
+            if(!row) continue;
         }
+        if(_ot_has((const asn1p_ioc_row_t *const *)out, n,
+                   row ? row : from)) {
+            asn1p_ioc_row_delete(row);
+            continue;
+        }
+        out[n++] = row ? row
+                       : asn1p_ioc_row_clone(
+                             (asn1p_ioc_row_t *)(uintptr_t)from);
     }
     return n;
 }
@@ -818,7 +968,7 @@ static asn1p_ioc_table_t *
 _ot_combine(enum objset_op op, const asn1p_ioc_table_t *a,
             const asn1p_ioc_table_t *b) {
     asn1p_ioc_table_t *r = asn1p_ioc_table_new();
-    const asn1p_ioc_row_t **root, **all;
+    asn1p_ioc_row_t **root, **all;
     size_t nroot, nall;
 
     root = calloc(a->rows + b->rows + 1, sizeof(*root));
@@ -831,12 +981,14 @@ _ot_combine(enum objset_op op, const asn1p_ioc_table_t *a,
     nall = _ot_apply(op, (const asn1p_ioc_row_t *const *)a->row, a->rows,
                      (const asn1p_ioc_row_t *const *)b->row, b->rows, all);
     for(size_t i = 0; i < nroot; i++)
-        asn1p_ioc_table_add(r, asn1p_ioc_row_clone((asn1p_ioc_row_t *)(uintptr_t)root[i]));
+        asn1p_ioc_table_add(r, root[i]);
     r->root_rows = nroot;
     for(size_t i = 0; i < nall; i++) {
-        if(_ot_has((const asn1p_ioc_row_t *const *)root, nroot, all[i]))
-            continue;
-        asn1p_ioc_table_add(r, asn1p_ioc_row_clone((asn1p_ioc_row_t *)(uintptr_t)all[i]));
+        if(_ot_has((const asn1p_ioc_row_t *const *)r->row, r->root_rows,
+                   all[i]))
+            asn1p_ioc_row_delete(all[i]);
+        else
+            asn1p_ioc_table_add(r, all[i]);
     }
     r->extensible = a->extensible || b->extensible;
     free(root);
@@ -878,6 +1030,9 @@ static asn1p_ioc_table_t *_objset_eval(arg_t *arg, asn1p_expr_t *set,
                                        asn1p_expr_t *eclass,
                                        const asn1p_constraint_t *ct);
 
+static asn1p_ioc_table_t *_asn1f_actual_object_table(arg_t *, asn1p_expr_t *,
+        asn1p_expr_t *, const asn1p_expr_t *, int);
+
 /* The table of the object or object set r, an element of the set. */
 static const asn1p_ioc_table_t *
 _objset_table_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
@@ -888,6 +1043,25 @@ _objset_table_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     int mismatches = asn1f_mismatches;
 
     if(!r) return NULL;
+    /* "x CL ::= obj.&o", also one whose turn has not come (X.681 15) */
+    if(r->meta_type == AMT_VALUE && r->value && !r->ioc_table
+       && r->value->type == ATV_REFERENCED
+       && asn1f_find_terminal_type(arg, r) == eclass) {
+        asn1p_ioc_table_t *table;
+        r->ioc_table = asn1p_ioc_table_new();
+        r->ioc_table->state = 1;
+        if(r->module && r->module != saved_mod) {
+            table = WITH_MODULE(r->module, _asn1f_actual_object_table(
+                                    arg, r, eclass, r, r->_lineno));
+        } else {
+            table = _asn1f_actual_object_table(arg, r, eclass, r,
+                                               r->_lineno);
+        }
+        asn1p_ioc_table_free(r->ioc_table);
+        r->ioc_table = table;
+        if(!table) return NULL;
+        table->state = 2;
+    }
     if(r->ioc_table && r->ioc_table->state == 1) {
         FATAL("Information object set %s is defined in terms of itself "
               "at line %d (X.681 12.2)",
@@ -948,6 +1122,7 @@ _objset_operand_table(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
 struct pset_env {
     const asn1p_paramlist_t *params;
     const asn1p_ioc_table_t **tables;
+    asn1p_expr_t **classes;  /* the class of each dummy's governor */
 };
 static const struct pset_env *g_pset_env;
 
@@ -987,6 +1162,18 @@ _pset_env_table(const asn1p_constraint_t *ct) {
         if(strcmp(g_pset_env->params->params[k].argument,
                   ref->components[0].name) == 0)
             return g_pset_env->tables[k];
+    }
+    return NULL;
+}
+
+/* The class of that dummy */
+static const asn1p_expr_t *
+_pset_env_class(const asn1p_constraint_t *ct) {
+    const asn1p_ref_t *ref = _objset_element_ref(ct);
+    for(int k = 0; k < g_pset_env->params->params_count; k++) {
+        if(strcmp(g_pset_env->params->params[k].argument,
+                  ref->components[0].name) == 0)
+            return g_pset_env->classes[k];
     }
     return NULL;
 }
@@ -1078,6 +1265,7 @@ _objset_pset_instance_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     asn1p_expr_t *pset = NULL;
     asn1p_expr_t *a;
     asn1p_ioc_table_t **act = NULL;
+    asn1p_expr_t **classes = NULL;
     char **vals = NULL;
     char *inst = NULL;
     asn1p_ioc_table_t *result = NULL;
@@ -1115,8 +1303,26 @@ _objset_pset_instance_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     k = 0;
     vals = calloc(cap + 1, sizeof(*vals));
     assert(vals);
+    classes = calloc(cap + 1, sizeof(*classes));
+    assert(classes);
+    asn1p_expr_t *const result_class = eclass;
     TQ_FOR(a, &vt->rhs_pspecs->members, next) {
         const asn1p_ioc_table_t *opt = NULL;
+        /* an actual is of the class of its governor (X.683 8.3), which
+         * need not be that of the set */
+        const asn1p_ref_t *gov = pset->lhs_params->params[k].governor;
+        asn1p_expr_t *eclass = result_class;
+        if(gov) {
+            arg_t other = *arg;
+            asn1p_expr_t *g;
+            other.mod = pmod;
+            other.ns = asn1_namespace_new_from_module(pmod, 0);
+            g = asn1f_lookup_symbol(&other, NULL, gov);
+            if(g) g = asn1f_find_terminal_type(&other, g);
+            asn1_namespace_free(other.ns);
+            if(g && g->meta_type == AMT_OBJECTCLASS) eclass = g;
+        }
+        classes[k] = eclass;
         if(_asn1f_pset_param_raw(arg, pmod, &pset->lhs_params->params[k])) {
             /* a value or a type: written into the body (X.683 9.6) */
             vals[k] = _asn1f_raw_actual_text(a);
@@ -1258,6 +1464,7 @@ _objset_pset_instance_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
             asn1_namespace_t *saved_ns = arg->ns;
             env.params = pset->lhs_params;
             env.tables = (const asn1p_ioc_table_t **)(uintptr_t)act;
+            env.classes = classes;
             /*
              * A body which leads back to its own set has no end: there
              * is nothing in it which could stop (X.681 12.2).
@@ -1297,6 +1504,7 @@ done:
         if(vals) free(vals[k]);
     }
     free(act);
+    free(classes);
     free(vals);
     free(inst);
     return result;
@@ -1317,6 +1525,245 @@ _ot_copy(const asn1p_ioc_table_t *t) {
     r->extensible = t->extensible;
     r->root_rows = t->root_rows;
     return r;
+}
+
+/* Does the reference go on to "&field"s of objects or object sets? */
+static int
+_asn1f_link_at(const asn1p_ref_t *ref) {
+    for(size_t i = 1; ref && i < ref->comp_count && i <= 2; i++)
+        if(ref->components[i].name[0] == '&') return (int)i;
+    return 0;
+}
+
+
+/* The objects which the setting "text", written in mod, gives */
+static asn1p_ioc_table_t *
+_asn1f_link_table(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *fclass,
+                  asn1p_module_t *mod, const char *text, int braced,
+                  int line) {
+    size_t len = strlen(text);
+    char *buf = malloc(len + 3);
+    asn1p_constraint_t *ct;
+    asn1p_ioc_table_t *table = NULL;
+    arg_t other = *arg;
+
+    assert(buf);
+    snprintf(buf, len + 3, braced ? "%s" : "{%s}", text);
+    other.mod = mod;
+    other.ns = asn1_namespace_new_from_module(mod, 1);
+    ct = asn1f_parse_valueset_buf(buf, strlen(buf), mod, line);
+    if(ct) {
+        arg_t *saved_ot_arg = g_ot_arg;
+        if(!g_ot_arg) g_ot_arg = &other;
+        table = _objset_eval(&other, set, fclass, ct);
+        g_ot_arg = saved_ot_arg;
+    }
+    else
+        FATAL("Cannot read %s at line %d (X.681 12.3)", buf, line);
+    asn1p_constraint_free(ct);
+    asn1_namespace_free(other.ns);
+    free(buf);
+    return table;
+}
+
+/* The class of the object or object set field "name" of eclass; else NULL */
+asn1p_expr_t *
+asn1f_link_class(arg_t *arg, asn1p_expr_t *eclass, const char *name,
+                  asn1p_expr_t **pfield) {
+    asn1p_expr_t *field = asn1f_lookup_child(eclass, name);
+    asn1p_expr_t *fclass = NULL;
+
+    if(field && (field->expr_type == A1TC_CLASSFIELD_OFS
+                 || field->expr_type == A1TC_CLASSFIELD_OSFS)
+       && field->reference) {
+        arg_t other = *arg;
+        other.mod = eclass->module;
+        other.ns = asn1_namespace_new_from_module(eclass->module, 0);
+        fclass = asn1f_lookup_symbol(&other, NULL, field->reference);
+        if(fclass) fclass = asn1f_find_terminal_type(&other, fclass);
+        asn1_namespace_free(other.ns);
+    }
+    if(pfield) *pfield = field;
+    return fclass && fclass->meta_type == AMT_OBJECTCLASS ? fclass : NULL;
+}
+
+/*
+ * The objects in the object or object set field "name" of one row of a table
+ * of class eclass (X.681 13.4 b); none when the field is left out and has no
+ * DEFAULT. "set" is named in messages. NULL: said.
+ */
+asn1p_ioc_table_t *
+asn1f_row_link_table(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
+                     asn1p_ioc_row_t *row, const char *name, int line,
+                     asn1p_expr_t **cls) {
+    asn1p_expr_t *field = NULL;
+    asn1p_expr_t *fclass = asn1f_link_class(arg, eclass, name, &field);
+    struct asn1p_ioc_cell_s *cell = asn1p_ioc_row_cell_fetch(row, name);
+    struct asn1p_ioc_link_s defaulted = {NULL, NULL, NULL};
+    const struct asn1p_ioc_link_s *link;
+    const asn1p_value_t *dflt;
+    asn1p_ioc_table_t *table;
+
+    if(!fclass) {
+        FATAL("%s.%s at line %d in %s: not an object or object set field "
+              "(X.681 15.4, 15.5, Table 1)", eclass->Identifier, name, line,
+              arg->mod->source_file_name);
+        return NULL;
+    }
+    if(cls) *cls = fclass;
+    link = cell ? cell->links : NULL;
+    /* the DEFAULT object or set of the class (X.681 9.10, 9.11) */
+    dflt = field->marker.default_value;
+    if(!link && (field->marker.flags & EM_DEFAULT) == EM_DEFAULT && dflt) {
+        defaulted.module = eclass->module;
+        defaulted.text = strdup(
+            dflt->type == ATV_UNPARSED
+                ? (const char *)dflt->value.string.buf
+                : asn1f_printable_value((asn1p_value_t *)(uintptr_t)dflt));
+        link = &defaulted;
+    }
+    table = asn1p_ioc_table_new();
+    for(; table && link; link = link->next) {
+        /* the settings which are being read, to find one which takes
+         * from itself (X.681 11.2, 12.2) */
+        static struct {
+            const asn1p_module_t *module;
+            const char *text;
+        } active[1000];
+        static unsigned nactive;
+        asn1p_ioc_table_t *sub;
+        asn1p_ioc_table_t *both = NULL;
+        unsigned d;
+
+        for(d = 0; d < nactive; d++)
+            if(active[d].module == link->module
+               && !strcmp(active[d].text, link->text))
+                break;
+        if(d < nactive && g_comparing) {
+            sub = NULL;
+        } else if(d < nactive) {
+            FATAL("\"%s\" at line %d is defined in terms of itself "
+                  "(X.681 11.2, 12.2)", link->text, line);
+            sub = NULL;
+        } else if(nactive == 1000) {
+            /* this only keeps the stack */
+            FATAL("More than 1000 settings which take from one another "
+                  "are not followed, at line %d", line);
+            sub = NULL;
+        } else {
+            active[nactive].module = link->module;
+            active[nactive].text = link->text;
+            nactive++;
+            sub = _asn1f_link_table(
+                arg, set, fclass, link->module, link->text,
+                field->expr_type == A1TC_CLASSFIELD_OSFS, line);
+            nactive--;
+        }
+        if(sub) both = _ot_combine(OSO_UNION, table, sub);
+        asn1p_ioc_table_free(table);
+        asn1p_ioc_table_free(sub);
+        table = both;
+    }
+    free(defaulted.text);
+    return table;
+}
+
+/*
+ * "obj.&o", "Set.&o.&Os" (X.681 15.4, 15.10): the objects which the object or
+ * object set fields lead to, from the first one of ref up to the component
+ * "end". Their class is put in *cls. An addition of an extensible set gives
+ * additions, and the result is then extensible (X.681 12.5). NULL: said.
+ */
+asn1p_ioc_table_t *
+asn1f_linked_objects(arg_t *arg, asn1p_expr_t *set, const asn1p_ref_t *ref,
+                     asn1p_expr_t *source, asn1p_expr_t *actuals,
+                     size_t end, int line, asn1p_expr_t **cls) {
+    const int at = _asn1f_link_at(ref);
+    const asn1p_ioc_table_t *first = NULL;
+    asn1p_ioc_table_t *table = NULL;
+    asn1p_expr_t *eclass = NULL;
+    int many = 0;   /* is a set of objects taken from? */
+
+    /* a dummy object set of the parameterized set being read */
+    for(int k = 0; !source && at == 1 && g_pset_env
+                   && k < g_pset_env->params->params_count; k++) {
+        const struct asn1p_param_s *p = &g_pset_env->params->params[k];
+        if(g_pset_env->tables[k] && p->governor
+           && !strcmp(p->argument, ref->components[0].name)) {
+            eclass = g_pset_env->classes[k];
+            first = g_pset_env->tables[k];
+        }
+    }
+    if(!first) {
+        asn1p_module_t *mod = NULL;
+        asn1p_expr_t *r = source;
+        if(!r) r = asn1f_path_source(arg, ref, actuals, at, &mod);
+        if(r) eclass = _asn1f_class_named(arg, r->module ? r->module : mod, r);
+        many = r && r->meta_type == AMT_VALUESET;
+        if(r && eclass && eclass->meta_type == AMT_OBJECTCLASS)
+            first = _objset_table_of(arg, set, eclass, r, line);
+    } else {
+        many = 1;
+    }
+    if(!first || !eclass) {
+        if(!first)
+            FATAL("%s at line %d in %s: no object or object set is found to "
+                  "take from (X.681 15.4)", asn1f_printable_reference(ref),
+                  line, arg->mod->source_file_name);
+        return NULL;
+    }
+    table = _ot_copy(first);
+
+    for(size_t i = at; table && i < end; i++) {
+        const char *name = ref->components[i].name;
+        asn1p_expr_t *field = NULL;
+        asn1p_expr_t *fclass = asn1f_link_class(arg, eclass, name, &field);
+        asn1p_ioc_table_t *next;
+
+        if(!fclass) {
+            FATAL("%s at line %d in %s: %s is not an object or object set "
+                  "field of the class %s (X.681 15.4, 15.5, Table 1)",
+                  asn1f_printable_reference(ref), line,
+                  arg->mod->source_file_name, name, eclass->Identifier);
+            asn1p_ioc_table_free(table);
+            table = NULL;
+            break;
+        }
+        if(field->expr_type == A1TC_CLASSFIELD_OSFS) many = 1;
+        next = asn1p_ioc_table_new();
+        next->extensible = table->extensible;
+        for(size_t k = 0; next && k < table->rows; k++) {
+            asn1p_ioc_row_t *o;
+            for(o = table->row[k]; next && o; o = o->twin) {
+                asn1p_ioc_table_t *sub = asn1f_row_link_table(
+                    arg, set, eclass, o, name, line, NULL);
+                asn1p_ioc_table_t *both = NULL;
+                if(sub) {
+                    if(table->extensible && k >= table->root_rows) {
+                        sub->extensible = 1;
+                        sub->root_rows = 0;
+                    }
+                    both = _ot_combine(OSO_UNION, next, sub);
+                }
+                asn1p_ioc_table_free(next);
+                asn1p_ioc_table_free(sub);
+                next = both;
+            }
+        }
+        asn1p_ioc_table_free(table);
+        table = next;
+        eclass = fclass;
+    }
+    /* ObjectFromObject takes an object, which is there (X.681 15.13) */
+    if(table && !many && !table->rows && end == ref->comp_count) {
+        FATAL("%s at line %d in %s: the object has no setting to take "
+              "(X.681 15.13)", asn1f_printable_reference(ref), line,
+              arg->mod->source_file_name);
+        asn1p_ioc_table_free(table);
+        table = NULL;
+    }
+    if(cls) *cls = eclass;
+    return table;
 }
 
 static asn1p_ioc_table_t *
@@ -1343,6 +1790,27 @@ _objset_eval(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
               (const char *)ct->value->value.string.buf)
        && asn1f_expand_instance(arg, ct->value))
         return NULL;
+
+    {
+        /* objects taken from an object or an object set (X.681 12.10) */
+        const asn1p_ref_t *ref = _objset_element_ref(ct);
+        if(ref && _asn1f_link_at(ref)) {
+            asn1p_expr_t *cls = NULL;
+            acc = asn1f_linked_objects(
+                arg, set, ref, NULL,
+                ct->type == ACT_EL_VALUE ? ct->value->pspecs : NULL,
+                ref->comp_count, ct->_lineno, &cls);
+            if(acc && cls != eclass) {
+                FATAL("\"%s\" at line %d in information object set %s is "
+                      "not an object or object set of class %s (X.681 12.10)",
+                      asn1f_printable_reference(ref), ct->_lineno,
+                      set->Identifier, eclass->Identifier);
+                asn1p_ioc_table_free(acc);
+                return NULL;
+            }
+            return acc;
+        }
+    }
 
     switch(ct->type) {
     case ACT_EL_EXT:
@@ -1383,6 +1851,13 @@ _objset_eval(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
            && ct->containedSubtype->value.v_type->rhs_pspecs)
             return _objset_pset_instance(arg, set, eclass, ct);
         opt = _pset_env_table(ct);
+        if(opt && _pset_env_class(ct) != eclass) {
+            FATAL("\"%s\" at line %d in information object set %s is not "
+                  "an object or object set of class %s (X.681 12.10)",
+                  asn1f_printable_reference(_objset_element_ref(ct)),
+                  ct->_lineno, set->Identifier, eclass->Identifier);
+            return NULL;
+        }
         if(!opt) opt = _objset_operand_table(arg, set, eclass, ct);
         return opt ? _ot_copy(opt) : NULL;
     case ACT_CA_AEX:
@@ -1835,6 +2310,16 @@ _cv_cmp_str(const void *a, const void *b) {
     return strcmp(*(char *const *)a, *(char *const *)b);
 }
 
+/*
+ * Set while a value is compared with single values: a part which is
+ * not judged is written as CV_UNKNOWN, so that another part can still tell
+ * two values apart.
+ */
+static int cv_wild;
+#define CV_UNKNOWN "\001"
+
+static int cv_faithful(arg_t *arg, asn1p_expr_t *te, int depth);
+
 static char *
 _cv_canon_seq(arg_t *arg, asn1p_expr_t *term, const char *p, const char *e,
               int depth) {
@@ -1886,6 +2371,7 @@ _cv_canon_seq(arg_t *arg, asn1p_expr_t *term, const char *p, const char *e,
             } else {
                 c = strdup("-");
             }
+            if(!c && cv_wild) c = strdup(CV_UNKNOWN);
             if(!c) { bad = 1; break; }
             _asn1f_text_add(&out, &ol, c, strlen(c));
             _asn1f_text_add(&out, &ol, ";", 1);
@@ -1915,10 +2401,22 @@ _cv_canon_seqof(arg_t *arg, asn1p_expr_t *term, const char *p, const char *e,
     c = calloc(n + 1, sizeof(*c));
     for(i = 0; i < n; i++) {
         c[i] = _cv_canon(arg, el, sp[i], ep[i], depth + 1);
+        if(!c[i] && cv_wild) c[i] = strdup(CV_UNKNOWN);
         if(!c[i]) bad = 1;
     }
     if(!bad && term->expr_type == ASN_CONSTR_SET_OF)
         qsort(c, n, sizeof(*c), _cv_cmp_str);
+    /* the order of unknown elements is not known: only their number */
+    for(i = 0; i < n && !bad && term->expr_type == ASN_CONSTR_SET_OF; i++) {
+        if(strchr(c[i], *CV_UNKNOWN)) {
+            char num[32];
+            snprintf(num, sizeof(num), "[%d;" CV_UNKNOWN ";]", n);
+            _asn1f_text_add(&out, &ol, num, strlen(num));
+            for(i = 0; i < n; i++) free(c[i]);
+            free(c); free(sp); free(ep);
+            return out;
+        }
+    }
     _asn1f_text_add(&out, &ol, "[", 1);
     for(i = 0; i < n && !bad; i++) {
         _asn1f_text_add(&out, &ol, c[i], strlen(c[i]));
@@ -2246,6 +2744,9 @@ _cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p, const char *e,
     term = WITH_MODULE(te->module ? te->module : arg->mod,
                        asn1f_find_terminal_type_ex(arg->asn, arg->ns, te));
     if(!term) return NULL;
+    if(cv_wild && depth > 0 && !(term->expr_type & ASN_CONSTR_MASK)
+       && !cv_faithful(arg, te, depth))
+        return strdup(CV_UNKNOWN);
     /* a name: a value reference or a named number, an enumerator */
     if(islower((unsigned char)*p)) {
         const char *q = p;
@@ -2540,28 +3041,83 @@ cv_of_value(arg_t *arg, asn1p_expr_t *type, asn1p_expr_type_e kind,
     return c;
 }
 
-/* 0 when c is surely no value of the union, 1 where it is or may be */
+/* 0 where two canonical texts differ in a part which is known in both */
 static int
-cv_among(arg_t *arg, asn1p_expr_t *type, const asn1p_constraint_t *ct,
-         const char *c, asn1p_expr_type_e kind) {
-    char *other;
-    int same;
-    if(ct->type == ACT_CA_UNI || ct->type == ACT_CA_SET) {
-        if(ct->type == ACT_CA_SET && ct->el_count != 1) return 1;
-        for(unsigned i = 0; i < ct->el_count; i++)
-            if(cv_among(arg, type, ct->elements[i], c, kind)) return 1;
-        return 0;
+cv_may_be(const char *a, const char *b) {
+    while(*a || *b) {
+        if(*a == *CV_UNKNOWN || *b == *CV_UNKNOWN) {
+            const char **other = *a == *CV_UNKNOWN ? &b : &a;
+            int level = 0, quoted = 0;
+            if(*a == *CV_UNKNOWN) a++; else b++;
+            for(; **other; (*other)++) {
+                char ch = **other;
+                if(ch == '"') quoted = !quoted;
+                else if(quoted) continue;
+                else if(ch == '{' || ch == '[') level++;
+                else if((ch == '}' || ch == ']') && level) level--;
+                else if(!level && (ch == ';' || ch == '}' || ch == ']'))
+                    break;
+            }
+        } else if(*a++ != *b++) {
+            return 0;
+        }
     }
-    if(ct->type != ACT_EL_VALUE) return 1;
-    other = cv_of_value(arg, type, kind, ct->value);
-    same = !other || strcmp(other, c) == 0;
-    free(other);
-    return same;
+    return 1;
+}
+
+/* Whether c is among the values of ct */
+enum cv_in { CV_NOT, CV_MAYBE, CV_IS };
+
+/*
+ * all: the extension additions listed are all there are, as for the notation
+ * of a value (X.680 17.14); else an extension marker admits any.
+ */
+static enum cv_in
+cv_among(arg_t *arg, asn1p_expr_t *type, const asn1p_constraint_t *ct,
+         const char *c, asn1p_expr_type_e kind, int all) {
+    enum cv_in in = CV_NOT, x, y;
+    char *other;
+
+    switch(ct->type) {
+    case ACT_CA_SET:
+        if(ct->el_count != 1) return CV_MAYBE;
+        /* FALL THROUGH */
+    case ACT_CA_UNI:
+    case ACT_CA_CSV:
+        for(unsigned i = 0; i < ct->el_count; i++) {
+            if(all && ct->elements[i]->type == ACT_EL_EXT) continue;
+            x = cv_among(arg, type, ct->elements[i], c, kind, all);
+            if(x > in) in = x;
+        }
+        return in;
+    case ACT_CA_EXC:
+        if(ct->el_count != 2) return CV_MAYBE;
+        x = cv_among(arg, type, ct->elements[0], c, kind, all);
+        y = cv_among(arg, type, ct->elements[1], c, kind, all);
+        if(x == CV_NOT || y == CV_IS) return CV_NOT;
+        return x == CV_IS && y == CV_NOT ? CV_IS : CV_MAYBE;
+    case ACT_CA_AEX:
+        if(ct->el_count != 1) return CV_MAYBE;
+        x = cv_among(arg, type, ct->elements[0], c, kind, all);
+        return x == CV_IS ? CV_NOT : x == CV_NOT ? CV_IS : CV_MAYBE;
+    case ACT_EL_VALUE:
+        other = cv_of_value(arg, type, kind, ct->value);
+        if(!other || !cv_may_be(other, c)) {
+            in = other ? CV_NOT : CV_MAYBE;
+        } else {
+            in = strchr(other, *CV_UNKNOWN) || strchr(c, *CV_UNKNOWN)
+                ? CV_MAYBE : CV_IS;
+        }
+        free(other);
+        return in;
+    default:
+        return CV_MAYBE;
+    }
 }
 
 int
 asn1f_value_is_none_of(arg_t *arg, asn1p_expr_t *type, const asn1p_value_t *v,
-                       const asn1p_constraint_t *values) {
+                       const asn1p_constraint_t *values, int all) {
     asn1p_expr_t *term = WITH_MODULE(type->module ? type->module : arg->mod,
         asn1f_find_terminal_type_ex(arg->asn, arg->ns, type));
     char *c;
@@ -2572,13 +3128,16 @@ asn1f_value_is_none_of(arg_t *arg, asn1p_expr_t *type, const asn1p_value_t *v,
     if(term->expr_type != ASN_BASIC_REAL
        && term->expr_type != ASN_BASIC_OBJECT_IDENTIFIER
        && term->expr_type != ASN_BASIC_RELATIVE_OID
+       && !(term->expr_type & ASN_CONSTR_MASK)
        && !cv_faithful(arg, type, 0)) {
         cv_strict = NULL;
         return 0;
     }
+    cv_wild = 1;
     c = cv_of_value(arg, type, term->expr_type, v);
-    none = c && !cv_among(arg, type, values, c, term->expr_type);
+    none = c && cv_among(arg, type, values, c, term->expr_type, all) == CV_NOT;
     free(c);
+    cv_wild = 0;
     cv_strict = NULL;
     return none;
 }
@@ -2643,7 +3202,37 @@ static int
 _asn1f_check_unique_fields(arg_t *arg, asn1p_expr_t *set) {
     const asn1p_ioc_table_t *it = set->ioc_table;
 
-    if(!it || (!arg->debug && it->rows && distinct_numbers(it))) return 0;
+    if(!it) return 0;
+    /* objects which differ only in their links share every value */
+    for(size_t i = 0; i < it->rows; i++) {
+        const asn1p_ioc_row_t *a = it->row[i];
+        for(size_t c = 0; a->twin && c < a->columns; c++) {
+            const struct asn1p_ioc_cell_s *cell = &a->column[c];
+            const asn1p_value_t *v;
+            arg_t *saved_ot_arg = g_ot_arg, here = *arg;
+            int same = 1;
+
+            if(!cell->field->unique) continue;
+            v = cell->value ? cell->value->value
+                            : _asn1f_unique_cell_value(arg, cell);
+            if(!v) continue;
+            here.expr = set;
+            g_ot_arg = &here;
+            for(asn1p_ioc_row_t *o = a->twin; o && same != 0; o = o->twin)
+                same = _asn1f_same_object(it->row[i], o);
+            g_ot_arg = saved_ot_arg;
+            if(same != 0) continue;
+            FATAL("Information object set %s at line %d has two different "
+                  "objects with the value %s in the identifier field %s: a "
+                  "value of an identifier field shall be unambiguous within "
+                  "an information object set (X.681 9.7)",
+                  set->Identifier, set->_lineno,
+                  asn1f_printable_value((asn1p_value_t *)(uintptr_t)v),
+                  cell->field->Identifier);
+            return -1;
+        }
+    }
+    if(!arg->debug && it->rows && distinct_numbers(it)) return 0;
     for(size_t i = 0; i < it->rows; i++) {
         const asn1p_ioc_row_t *a = it->row[i];
         for(size_t j = i + 1; j < it->rows; j++) {
@@ -2730,8 +3319,8 @@ _asn1f_check_class_field_types(arg_t *arg) {
 				asn1f_lookup_symbol(arg, oc->rhs_pspecs,
 						    oc->reference));
 		if(!oc || oc->expr_type != A1TC_CLASSDEF) continue;
-		of = asn1f_lookup_child(oc, r->components[1].name);
-		if(!of || r->comp_count != 2) continue;
+		of = asn1f_class_ref_field(arg, oc, r);
+		if(!of) continue;
 		if(of->expr_type == A1TC_CLASSFIELD_TFS
 		   || of->expr_type == A1TC_CLASSFIELD_VTVFS
 		   || of->expr_type == A1TC_CLASSFIELD_VTVSFS) {
@@ -2741,14 +3330,25 @@ _asn1f_check_class_field_types(arg_t *arg) {
 			      "in the definition of the type of a value or value "
 			      "set field of a class (X.681 14.2 a, 14.4)",
 			      fld->Identifier, eclass->Identifier, fld->_lineno,
-			      first.components[0].name, of->Identifier,
-			      of->Identifier, oc->Identifier,
+			      first.components[0].name, r->components[1].name,
+			      r->components[1].name, oc->Identifier,
 			      of->expr_type == A1TC_CLASSFIELD_TFS
 				  ? "type" : "variable-type value");
 			return -1;
 		}
 	}
 	return 0;
+}
+
+/* The class "cls" stands for, named in module mod */
+static asn1p_expr_t *
+_asn1f_class_named(arg_t *arg, asn1p_module_t *mod, asn1p_expr_t *expr) {
+    arg_t other = *arg;
+    other.mod = mod;
+    other.ns = asn1_namespace_new_from_module(mod, 0);
+    expr = asn1f_find_terminal_type(&other, expr);
+    asn1_namespace_free(other.ns);
+    return expr;
 }
 
 /*
@@ -2772,6 +3372,30 @@ _asn1f_check_default_objects(arg_t *arg) {
 		char name[128];
 		const uint8_t *text, *end;
 
+		if(fld->expr_type == A1TC_CLASSFIELD_OFS && dv
+		   && dv->type == ATV_REFERENCED && fld->reference) {
+			asn1p_expr_t *o, *want;
+			asn1p_module_t *m = fld->module ? fld->module
+							: arg->mod;
+			oc = WITH_MODULE(m,
+				asn1f_lookup_symbol(arg, NULL, fld->reference));
+			want = oc ? _asn1f_class_named(arg, m, oc) : NULL;
+			o = WITH_MODULE(m, asn1f_lookup_symbol(arg, NULL,
+						dv->value.reference));
+			if(want && want->meta_type == AMT_OBJECTCLASS
+			   && (!o || _asn1f_class_named(arg, o->module, o)
+						!= want)) {
+				FATAL("The DEFAULT %s of %s.%s at line %d is "
+					"not an object of class %s (X.681 "
+					"9.10)",
+					asn1f_printable_value((asn1p_value_t *)
+						(uintptr_t)dv),
+					eclass->Identifier, fld->Identifier,
+					fld->_lineno, want->Identifier);
+				return -1;
+			}
+			continue;
+		}
 		if(fld->meta_type != AMT_OBJECTFIELD || !dv
 		   || dv->type != ATV_UNPARSED || !fld->reference
 		   || (fld->expr_type != A1TC_CLASSFIELD_OFS
@@ -3342,7 +3966,7 @@ _asn1f_setting_symbol(arg_t *arg, const char *name) {
 }
 
 /* The class that the object or object set `sym` belongs to, or NULL. */
-static asn1p_expr_t *
+asn1p_expr_t *
 _asn1f_symbol_class(arg_t *arg, asn1p_expr_t *sym) {
     asn1p_expr_t *c;
     if(sym->meta_type != AMT_VALUE && sym->meta_type != AMT_VALUESET)
@@ -3942,6 +4566,14 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         || cell->field->expr_type == A1TC_CLASSFIELD_OFS
         || cell->field->expr_type == A1TC_CLASSFIELD_FTVSFS) && !cell->setting)
         cell->setting = strndup((const char *)buf, bend - buf);
+    /* what "obj.&o" and "Set.&Os" take (X.681 15) */
+    if(cell->field->expr_type == A1TC_CLASSFIELD_OFS
+       || cell->field->expr_type == A1TC_CLASSFIELD_OSFS) {
+        char *text = strndup((const char *)buf, bend - buf);
+        assert(text);
+        asn1p_ioc_cell_add_link(cell, arg->mod, text);
+        free(text);
+    }
     return 0;
 }
 
@@ -8087,7 +8719,15 @@ _asn1f_braced_objects(const arg_t *arg, const asn1p_expr_t *expr,
         dot = p;
         for(p++; _asn1f_isident((unsigned char)*p); p++) ;
     } else if(!islower((unsigned char)*s)) {
-        return 0;
+        /* "Set.&o...&Os}" or "...&o}": objects taken from a set */
+        const char *f = p, *last = NULL;
+        if(*s == '\0' || !isupper((unsigned char)*s)) return 0;
+        while(f[0] == '.' && f[1] == '&') {
+            last = f + 2;
+            for(f += 2; _asn1f_isident((unsigned char)*f); f++) ;
+        }
+        while(isspace((unsigned char)*f)) f++;
+        return last && (*f == '}' || *f == '|' || *f == '^' || *f == ',');
     }
     len = p - s;
     if(len >= sizeof(name)) return 0;
@@ -8579,6 +9219,21 @@ _asn1f_actual_text(const asn1p_constraint_t *ct, char **out, size_t *len) {
 }
 
 /* The text of an object set expression with the parameters replaced. */
+/* Is ".&" what follows at i? */
+static int
+_asn1f_dot_field(const char *in, size_t len, size_t i) {
+    return i + 1 < len && in[i] == '.' && in[i + 1] == '&';
+}
+
+/* "name" or "Module.name" */
+static int
+_asn1f_is_plain_name(const char *t) {
+    if(!isalpha((unsigned char)*t)) return 0;
+    for(; *t; t++)
+        if(!_asn1f_isident((unsigned char)*t) && *t != '.') return 0;
+    return 1;
+}
+
 static char *
 _asn1f_subst_params(const char *in, size_t len, const asn1p_paramlist_t *pl,
                     char **actual) {
@@ -8602,7 +9257,13 @@ _asn1f_subst_params(const char *in, size_t len, const asn1p_paramlist_t *pl,
                 if(a && strlen(a) == j - i && strncmp(a, in + i, j - i) == 0)
                     hit = k;
             }
-            if(hit >= 0 && actual[hit]) {
+            if(hit >= 0 && actual[hit] && _asn1f_dot_field(in, len, j)
+               && _asn1f_is_plain_name(actual[hit])) {
+                /* "S.&Os": no parentheses in front of a field (X.681 15) */
+                if(_asn1f_text_add(&out, &olen, actual[hit],
+                                   strlen(actual[hit])))
+                    return NULL;
+            } else if(hit >= 0 && actual[hit]) {
                 if(_asn1f_text_add(&out, &olen, " ( ", 3)
                    || _asn1f_text_add(&out, &olen, actual[hit],
                                       strlen(actual[hit]))
@@ -8766,6 +9427,47 @@ _asn1f_subst_objset(arg_t *arg, asn1p_expr_t *orig, const char *in,
     size_t olen = 0;
     int k;
 
+    /*
+     * "S.&Os" with an actual parameter which is not a name: the set gets a
+     * name of its own, for the field to follow (X.683 9.6, X.681 15.4).
+     */
+    for(k = 0; k < pl->params_count; k++) {
+        const char *d = pl->params[k].argument;
+        const char *p;
+        static int counter = 1000;
+        asn1p_expr_t fake;
+        char *text, *name;
+        size_t dlen, tlen;
+
+        if(!actual[k] || !d || !pl->params[k].governor
+           || !isupper((unsigned char)*d)
+           || _asn1f_is_plain_name(actual[k]))
+            continue;
+        dlen = strlen(d);
+        for(p = in; (p = strstr(p, d)); p += dlen)
+            if((p == in || !_asn1f_isident((unsigned char)p[-1]))
+               && _asn1f_dot_field(in, len, p - in + dlen))
+                break;
+        if(!p) continue;
+        memset(&fake, 0, sizeof(fake));
+        fake.reference = asn1p_ref_clone(pl->params[k].governor);
+        tlen = strlen(actual[k]) + 20;
+        text = malloc(tlen);
+        assert(text);
+        snprintf(text, tlen, "{ --OBJSET-- %s}", actual[k]);
+        name = NULL;
+        if(fake.reference
+           && !asn1p_ref_add_component(fake.reference, "&x",
+                                       RLT_Amplowercase))
+            name = _asn1f_hoist_text(arg, &fake, text, strlen(text),
+                                     orig->_lineno, &counter);
+        asn1p_ref_free(fake.reference);
+        free(text);
+        if(!name) return NULL;
+        free(actual[k]);
+        actual[k] = strdup(name);
+    }
+
     for(k = 0; k < pl->params_count; k++)
         if(values[k] && actual[k]
            && _asn1f_text_names(in, pl->params[k].argument))
@@ -8906,6 +9608,12 @@ _asn1f_has_valueset_crc(arg_t *arg, const asn1p_expr_t *e,
                || _asn1f_is_pset_instance(
                       arg, el->elements[0]->value->value.constraint)))
             return 1;
+        /* "({S})" where S is "{Set.&Os}" (X.681 15) */
+        if(el->type == ACT_EL_VALUE && el->value
+           && el->value->type == ATV_VALUESET
+           && el->value->value.constraint
+           && _asn1f_takes_links(el->value->value.constraint))
+            return 1;
         if(_asn1f_has_valueset_crc(arg, e, el)) return 1;
     }
     return 0;
@@ -8938,12 +9646,17 @@ _asn1f_hoist_valueset_crc(arg_t *arg, asn1p_expr_t *expr,
     for(size_t i = 0; ct && i < ct->el_count; i++) {
         asn1p_constraint_t *el = ct->elements[i];
         asn1p_constraint_t *v0;
-        if(el->type == ACT_CA_CRC && el->el_count >= 1
-           && (v0 = el->elements[0])->type == ACT_EL_VALUE
-           && v0->value && v0->value->type == ATV_VALUESET
-           && v0->value->value.constraint
-           && (v0->value->value.constraint->type != ACT_EL_TYPE
-               || _asn1f_is_pset_instance(arg, v0->value->value.constraint))) {
+        if((el->type == ACT_CA_CRC && el->el_count >= 1
+            && (v0 = el->elements[0])->type == ACT_EL_VALUE
+            && v0->value && v0->value->type == ATV_VALUESET
+            && v0->value->value.constraint
+            && (v0->value->value.constraint->type != ACT_EL_TYPE
+                || _asn1f_is_pset_instance(arg, v0->value->value.constraint)
+                || _asn1f_takes_links(v0->value->value.constraint)))
+           || ((v0 = el)->type == ACT_EL_VALUE
+               && v0->value && v0->value->type == ATV_VALUESET
+               && v0->value->value.constraint
+               && _asn1f_takes_links(v0->value->value.constraint))) {
             char *t = NULL, *name;
             size_t tl = 0;
             asn1p_ref_t *sref;
@@ -9143,7 +9856,55 @@ struct body_names {
     asn1p_expr_t *cls;  /* of def, an object or an object set */
     int failed;
     int constrained_by;     /* In the braces of CONSTRAINED BY */
+    int nowhere_only;       /* only the names which nothing assigns */
+    int in_table;           /* in the set of a table constraint */
 };
+
+/*
+ * The messages about names which nothing assigns wait until the other checks
+ * are done: where something else is refused, it says more.
+ */
+struct held_message {
+    struct held_message *next;
+    int severity;
+    char text[600];
+};
+static struct held_message *held_first, **held_last = &held_first;
+
+static void
+_bn_hold(int severity, const char *fmt, ...) {
+    struct held_message *h = calloc(1, sizeof(*h));
+    va_list ap;
+
+    if(!h) return;
+    h->severity = severity;
+    va_start(ap, fmt);
+    vsnprintf(h->text, sizeof(h->text), fmt, ap);
+    va_end(ap);
+    *held_last = h;
+    held_last = &h->next;
+}
+
+/* Says what was held; -1 where a name is then the reason to refuse */
+int
+asn1f_tell_held_names(arg_t *arg, int refused_already) {
+    struct held_message *h, *next;
+    int rvalue = 0;
+
+    for(h = held_first; h; h = next) {
+        next = h->next;
+        if(h->severity != 1) {    /* a warning */
+            arg->eh(h->severity, "%s", h->text);
+        } else if(!refused_already) {
+            arg->eh(h->severity, "%s", h->text);
+            rvalue = -1;
+        }
+        free(h);
+    }
+    held_first = 0;
+    held_last = &held_first;
+    return rvalue;
+}
 
 /* Without memory the answer is never "all right" */
 static void
@@ -9175,11 +9936,22 @@ _bn_add_literals(struct body_names *bn, const asn1p_wsyntx_t *syntax) {
 static void _bn_add_known(struct body_names *bn, const asn1p_expr_t *e,
                           int depth);
 
+/* Those of the types written before ":" in a value */
+static void
+_bn_add_of_value(struct body_names *bn, const asn1p_value_t *v) {
+    if(!v || v->type != ATV_OPEN_TYPE) return;
+    _bn_add_known(bn, v->value.open_type.type->value.v_type, 1);
+    _bn_add_of_value(bn, v->value.open_type.value);
+}
+
 /* Those of the types written in a constraint */
 static void
 _bn_add_of_constraint(struct body_names *bn, const asn1p_constraint_t *ct) {
     unsigned int i;
     if(!ct) return;
+    _bn_add_of_value(bn, ct->exception);
+    _bn_add_of_value(bn, ct->value);
+    _bn_add_of_value(bn, ct->containedSubtype);
     if(ct->containedSubtype && ct->containedSubtype->type == ATV_TYPE)
         _bn_add_known(bn, ct->containedSubtype->value.v_type, 1);
     for(i = 0; i < ct->el_count; i++)
@@ -9196,6 +9968,9 @@ _bn_add_known(struct body_names *bn, const asn1p_expr_t *e, int depth) {
     TQ_FOR(m, &(e->members), next) _bn_add_known(bn, m, depth + 1);
     _bn_add_known(bn, e->rhs_pspecs, 0);
     _bn_add_of_constraint(bn, e->constraints);
+    _bn_add_of_value(bn, e->value);
+    _bn_add_of_value(bn, e->marker.default_value);
+    _bn_add_of_value(bn, e->exception);
 }
 
 static int
@@ -9203,6 +9978,26 @@ _bn_listed(const char *const *list, const char *name) {
     for(; *list; list++)
         if(!strcmp(*list, name)) return 1;
     return 0;
+}
+
+/* Is every module named in an IMPORTS there? */
+int
+asn1f_all_modules_there(arg_t *arg) {
+    asn1p_module_t *mod, *saved = arg->mod;
+    asn1p_xports_t *xp;
+    int there = 1, err = errno;
+
+    TQ_FOR(mod, &arg->asn->modules, mod_next) {
+        TQ_FOR(xp, &(mod->imports), xp_next) {
+            arg->mod = mod;
+            if(!asn1f_lookup_module(arg, xp->fromModuleName,
+                                    xp->identifier.oid))
+                there = 0;
+        }
+    }
+    arg->mod = saved;
+    errno = err;
+    return there;
 }
 
 /* assigned_only: a name which is assigned nowhere is left to others */
@@ -9217,6 +10012,7 @@ _bn_check(struct body_names *bn, const char *name, int assigned_only) {
         "EMBEDDED", "ENCODED", "ENCODING-CONTROL", "END", "ENUMERATED",
         "EXCEPT", "EXPLICIT", "EXPORTS", "EXTENSIBILITY", "EXTERNAL", "FALSE",
         "FROM", "GeneralizedTime", "GeneralString", "GraphicString",
+        "HAS", "IDENTIFIED", "PROPERTY",    /* X.681 A.2, B.2 */
         "IA5String", "IDENTIFIER", "IMPLICIT", "IMPLIED", "IMPORTS",
         "INCLUDES", "INSTANCE", "INSTRUCTIONS", "INTEGER", "INTERSECTION",
         "ISO646String", "MAX", "MIN", "MINUS-INFINITY", "NOT-A-NUMBER",
@@ -9249,7 +10045,8 @@ _bn_check(struct body_names *bn, const char *name, int assigned_only) {
     asn1p_expr_t *tc;
     int i, nowhere;
 
-    for(i = 0; i < bn->def->lhs_params->params_count; i++)
+    for(i = 0; bn->def->lhs_params
+            && i < bn->def->lhs_params->params_count; i++)
         if(bn->def->lhs_params->params[i].argument
            && !strcmp(bn->def->lhs_params->params[i].argument, name))
             return;     /* X.683 8.4 */
@@ -9263,9 +10060,19 @@ _bn_check(struct body_names *bn, const char *name, int assigned_only) {
     /* a name assigned nowhere is left to others, but told of where it is
      * written for CONSTRAINED BY: nothing else reads that */
     nowhere = assigned_only && !genhash_get(bn->assigned, name);
+    if(bn->nowhere_only) {
+        /* undefined for certain: neither assigned in a module nor an
+         * identifier of a type */
+        if(genhash_get(bn->assigned, name) || genhash_get(bn->known, name))
+            return;     /* the same test is made early by _bn_text() */
+        /* warned of with the parameterized definitions */
+        if(bn->constrained_by && bn->def->lhs_params) return;
+        /* modules are in use which leave a table set out: warned of */
+        nowhere = bn->constrained_by || bn->in_table;
+    }
     /* a reference in upper case is never an identifier */
     if((islower((unsigned char)name[0]) && genhash_get(bn->known, name))
-       || (nowhere && !bn->constrained_by)
+       || (nowhere && !bn->constrained_by && !bn->nowhere_only)
        || asn1f_lookup_in_module(mod, name))
         return;
     TQ_FOR(xp, &(mod->imports), xp_next) {
@@ -9284,10 +10091,11 @@ _bn_check(struct body_names *bn, const char *name, int assigned_only) {
             return;
         }
         arg->mod = mod;
-        WARNING("\"%s\" in CONSTRAINED BY of the parameterized definition "
-                "\"%s\" at line %d of module \"%s\" is not defined "
-                "(X.680 14.4)",
-                name, bn->def->Identifier, bn->def->_lineno, mod->ModuleName);
+        WARNING("\"%s\" in %s of %s\"%s\" at line %d of "
+                "module \"%s\" is not defined (X.680 14.4)",
+                name, bn->in_table ? "the table constraint" : "CONSTRAINED BY",
+                bn->def->lhs_params ? "the parameterized definition " : "",
+                bn->def->Identifier, bn->def->_lineno, mod->ModuleName);
         return;
     }
     {
@@ -9299,10 +10107,46 @@ _bn_check(struct body_names *bn, const char *name, int assigned_only) {
     }
     bn->failed = 1;
     arg->mod = mod;
-    FATAL("\"%s\" in the parameterized definition \"%s\" at line %d of "
-          "module \"%s\" is neither defined in that module nor imported "
-          "into it (X.680 14.4)",
-          name, bn->def->Identifier, bn->def->_lineno, mod->ModuleName);
+    FATAL("\"%s\" in %s\"%s\" at line %d of module \"%s\" is neither "
+          "defined in that module nor imported into it (X.680 14.4)",
+          name, bn->def->lhs_params ? "the parameterized definition " : "",
+          bn->def->Identifier, bn->def->_lineno, mod->ModuleName);
+}
+
+/*
+ * A name in braces which are those of an OBJECT IDENTIFIER value, where it
+ * may be a NameForm (X.680 32.3): no comma, and a number or a root arc.
+ */
+static int
+_bn_name_form(const char *t, size_t len, size_t at) {
+    static const char *const roots[] = { "itu-t", "ccitt", "iso",
+        "joint-iso-itu-t", "joint-iso-ccitt", 0 };
+    size_t i = at, j;
+    int depth = 0, arc = 0;
+
+    while(i && !(t[i - 1] == '{' && !depth)) {
+        i--;
+        if(t[i] == '}') depth++;
+        else if(t[i] == '{') depth--;
+    }
+    if(!i) return 0;
+    for(depth = 0; i < len && !(t[i] == '}' && !depth); i = j > i ? j : i + 1) {
+        j = _asn1f_lex_end(t, len, i);
+        if(j != i) continue;
+        if(t[i] == '{') depth++;
+        else if(t[i] == '}') depth--;
+        else if(t[i] == ',' && !depth) return 0;
+        if(!isalnum((unsigned char)t[i])) continue;
+        for(j = i + 1; j < len && _asn1f_isident((unsigned char)t[j]); j++) ;
+        /* a literal of a class syntax: braces of an object */
+        if(isupper((unsigned char)t[i]) && (j >= len || t[j] != '.'))
+            return 0;
+        if(isdigit((unsigned char)t[i])) arc = 1;
+        for(int r = 0; roots[r]; r++)
+            if(strlen(roots[r]) == j - i && !memcmp(roots[r], t + i, j - i))
+                arc = 1;
+    }
+    return arc;
 }
 
 static void
@@ -9386,6 +10230,16 @@ _bn_text(struct body_names *bn, const char *t, size_t len) {
            && (t[k] == ':' || t[k] == '('
                || (t[k] == '<' && k + 1 < len && t[k + 1] != '.')))
             continue;
+        if(bn->nowhere_only) {
+            /* the tests below look through the text: only where needed */
+            char word[256];
+            memcpy(word, t + i, j - i);
+            word[j - i] = 0;
+            if(genhash_get(bn->assigned, word)
+               || genhash_get(bn->known, word)
+               || (islower((unsigned char)t[i]) && _bn_name_form(t, len, i)))
+                continue;
+        }
         /* declared by a type written in this text */
         if(islower((unsigned char)t[i])
            && _asn1f_declares(t, len, t + i, j - i, 0))
@@ -9456,6 +10310,7 @@ _bn_element(struct body_names *bn, const asn1p_constraint_t *ct,
     unsigned int i;
     if(!ct) return;
     _bn_value(bn, ct->containedSubtype);
+    _bn_value(bn, ct->exception);
     if(!component) {
         /* "{ {...} }" of a table constraint has the form too, marked */
         int ctdby = ct->type == ACT_CT_CTDBY && ct->value
@@ -9469,8 +10324,10 @@ _bn_element(struct body_names *bn, const asn1p_constraint_t *ct,
     _bn_value(bn, ct->encoding);
     _bn_value(bn, ct->range_start);
     _bn_value(bn, ct->range_stop);
+    bn->in_table += ct->type == ACT_CA_CRC;
     for(i = 0; i < ct->el_count; i++)
         _bn_element(bn, ct->elements[i], ct->type == ACT_CT_WCOMPS);
+    bn->in_table -= ct->type == ACT_CA_CRC;
 }
 
 static void
@@ -9493,8 +10350,14 @@ _bn_expr(struct body_names *bn, const asn1p_expr_t *e) {
     }
     _bn_ref(bn, e->reference);
     _bn_constraint(bn, e->constraints);
-    _bn_value(bn, e->value);
-    _bn_value(bn, e->marker.default_value);
+    /* a value of these types may name arcs (X.680 32.3, 33.3) */
+    if(!bn->nowhere_only
+       || (e->expr_type != ASN_BASIC_OBJECT_IDENTIFIER
+           && e->expr_type != ASN_BASIC_RELATIVE_OID)) {
+        _bn_value(bn, e->value);
+        _bn_value(bn, e->marker.default_value);
+    }
+    _bn_value(bn, e->exception);
     _bn_value(bn, e->tag.number_ref);
     TQ_FOR(m, &(e->members), next) _bn_expr(bn, m);
     _bn_expr(bn, e->rhs_pspecs);
@@ -9521,7 +10384,8 @@ asn1f_check_body_names(arg_t *arg) {
     asn1p_module_t *mod, *saved_mod = arg->mod;
     asn1p_expr_t *saved_expr = arg->expr;
     asn1p_expr_t *expr;
-    int i;
+    arg_t held, *held_origin = arg;
+    int i, passes, failed = 0;
 
     memset(&bn, 0, sizeof(bn));
     bn.arg = arg;
@@ -9540,12 +10404,26 @@ asn1f_check_body_names(arg_t *arg) {
         }
     }
 
+    /*
+     * First the parameterized definitions; then every definition, for the
+     * names which nothing anywhere assigns. With a module missing, its
+     * names are not known: the second pass says nothing then.
+     */
+    passes = asn1f_all_modules_there(arg) ? 2 : 1;
+    for(bn.nowhere_only = 0; bn.nowhere_only < passes; bn.nowhere_only++) {
+    if(bn.nowhere_only) {
+        failed = bn.failed;
+        held = *arg;
+        held.eh = _bn_hold;
+        bn.arg = &held;
+        arg = &held;
+    }
     TQ_FOR(mod, &arg->asn->modules, mod_next) {
         if((mod->_tags & MT_STANDARD_MODULE) || !bn.known || !bn.literals
-           || !bn.assigned)
+           || !bn.assigned || (bn.nowhere_only && bn.failed))
             continue;
         TQ_FOR(expr, &mod->members, next) {
-            if(!expr->lhs_params) continue;
+            if(!expr->lhs_params && !bn.nowhere_only) continue;
             bn.told = genhash_new(cmpf_string, hashf_string, free, NULL);
             if(!bn.told) {
                 _bn_no_memory(&bn);
@@ -9555,12 +10433,18 @@ asn1f_check_body_names(arg_t *arg) {
             arg->mod = mod;
             bn.cls = _bn_class_of(arg, mod, expr->reference);
             _bn_expr(&bn, expr);
-            for(i = 0; i < expr->lhs_params->params_count; i++) {
+            for(i = 0; expr->lhs_params
+                    && i < expr->lhs_params->params_count; i++) {
                 const asn1p_expr_t *g = expr->lhs_params->params[i].governor_expr;
                 if(g) _bn_constraint(&bn, g->constraints);
             }
             genhash_destroy(bn.told);
         }
+    }
+    }
+    if(bn.nowhere_only > 1) {
+        bn.failed = failed;
+        arg = bn.arg = held_origin;
     }
     if(bn.known) genhash_destroy(bn.known);
     if(bn.literals) genhash_destroy(bn.literals);

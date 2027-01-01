@@ -9,6 +9,10 @@
 int asn1f_check_open_type_value(arg_t *arg, const asn1p_value_t *v,
 				int lineno);
 
+/* The value of such a notation against its type, in asn1fix.c */
+int asn1f_check_typed_value(arg_t *arg, const asn1p_expr_t *type,
+			    const asn1p_value_t *value, int lineno);
+
 int asn1f_value_of_kind(arg_t *arg, asn1p_expr_type_e etype,
 	const asn1p_value_t *v);
 int asn1constraint_resolve(

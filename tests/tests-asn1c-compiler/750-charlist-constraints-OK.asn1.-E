@@ -33,10 +33,6 @@ Excepted ::= UTF8String ((PATTERN "[a-z]+") EXCEPT ({ "abc" }))
 
 AllExcepted ::= UTF8String (ALL EXCEPT ({"abc"}))
 
-UnknownExcepted ::= UTF8String (ALL EXCEPT ({ "a", missing }))
-
-UnknownUnion ::= UTF8String ({"ok" } | ({ "a", missing }))
-
 v Good ::= { "a", "b" }
 
 w Excepted ::= { "a", "b", "d" }
@@ -44,10 +40,6 @@ w Excepted ::= { "a", "b", "d" }
 x AllExcepted ::= { "a", "b", "d" }
 
 y Extra ::= { "2" }
-
-q UnknownExcepted ::= { "a" }
-
-r UnknownUnion ::= { "not-known" }
 
 S ::= SEQUENCE {
     a	 Good OPTIONAL,

@@ -100,6 +100,25 @@ asn1f_lookup_symbol_ex(asn1p_t *asn, asn1_namespace_t *ns, asn1p_expr_t *expr,
 }
 
 asn1p_expr_t *
+asn1f_path_set_ex(asn1p_t *asn, asn1p_expr_t *set, const asn1p_ref_t *ref,
+		const char **names, size_t count) {
+	arg_t arg;
+	asn1p_expr_t *res;
+
+	memset(&arg, 0, sizeof(arg));
+	arg.asn = asn;
+	arg.mod = set->module;
+	arg.expr = set;
+	arg.eh = a1f_replace_me_with_proper_interface_arg.eh;
+	arg.debug = a1f_replace_me_with_proper_interface_arg.debug;
+	arg.ns = asn1_namespace_new_from_module(set->module, 1);
+	if(!arg.ns) return NULL;
+	res = asn1f_path_set(&arg, set, ref, names, count);
+	asn1_namespace_free(arg.ns);
+	return res;
+}
+
+asn1p_expr_t *
 asn1f_class_access_ex(asn1p_t *asn,
 		asn1p_module_t *mod,
 		asn1_namespace_t *ns,

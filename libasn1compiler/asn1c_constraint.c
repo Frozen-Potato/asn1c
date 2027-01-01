@@ -671,7 +671,8 @@ rc_expr(const asn1p_constraint_t *ct, int upper) {
 
 /*
  * The single values (X.680 51.2) of a SEQUENCE OF, SET OF, SEQUENCE, SET,
- * CHOICE, BIT STRING, OCTET STRING, OBJECT IDENTIFIER or RELATIVE-OID type,
+ * CHOICE, BIT STRING, OCTET STRING, OBJECT IDENTIFIER, RELATIVE-OID,
+ * UTCTime or GeneralizedTime type,
  * with unions, intersections and EXCEPT (50), as a C expression.  A value is
  * compared by its DER octets (asn_single_value, constraints.c).
  */
@@ -687,6 +688,8 @@ sv_type(asn1p_expr_type_e etype) {
 	case ASN_BASIC_OCTET_STRING:
 	case ASN_BASIC_OBJECT_IDENTIFIER:
 	case ASN_BASIC_RELATIVE_OID:
+	case ASN_BASIC_UTCTime:
+	case ASN_BASIC_GeneralizedTime:
 		return 1;
 	default:
 		return 0;
@@ -716,6 +719,8 @@ struct sv_build {
 	abuf *decls;		/* the texts of the values */
 	int count;
 	int bits;		/* the check needs the size of a BIT STRING */
+	int zones;		/* it needs to know if a time is local */
+	int local;		/* the value of the last sv_decl() is one */
 };
 
 /* One warning for each type or member whose values are not all checked */
@@ -725,7 +730,8 @@ asn1c_constraint_has_single_value(const asn1p_constraint_t *ct) {
 }
 
 static void
-sv_warn(arg_t *arg, const asn1p_constraint_t *ct, const char *why) {
+sv_warn_text(arg_t *arg, const asn1p_constraint_t *ct, const char *head,
+		const char *why) {
 	static struct warned {
 		const asn1p_module_t *mod;
 		int line;
@@ -742,10 +748,15 @@ sv_warn(arg_t *arg, const asn1p_constraint_t *ct, const char *why) {
 	w->line = arg->expr->_lineno;
 	w->next = list;
 	list = w;
-	WARNING("%s at line %d: the generated code does not check the single "
+	WARNING("%s at line %d: the generated code %s the single "
 		"values of this constraint at line %d (X.680 51.2): %s",
 		arg->expr->Identifier ? arg->expr->Identifier : "A component",
-		arg->expr->_lineno, ct->_lineno, why);
+		arg->expr->_lineno, head, ct->_lineno, why);
+}
+
+static void
+sv_warn(arg_t *arg, const asn1p_constraint_t *ct, const char *why) {
+	sv_warn_text(arg, ct, "does not check", why);
 }
 
 /*
@@ -1026,6 +1037,7 @@ sv_decl(struct sv_build *b, const asn1p_constraint_t *ct, const char **why) {
 	char *text = asn1c_single_value_xer(b->arg, ct->value, ct->module, why);
 
 	if(!text) return -1;
+	b->local = !strpbrk(text, "Z+-");
 	/* one indentation tab: the text is put into the function body */
 	abuf_printf(b->decls, "%sstatic const char v%d[] = ",
 		b->count ? "\t" : "", b->count);
@@ -1114,13 +1126,37 @@ sv_expr(struct sv_build *b, const asn1p_constraint_t *ct, int upper) {
 	case ACT_EL_VALUE: {
 		const char *why = NULL;
 		char expr[160];
+		const char *zone = "";
 		int v = sv_decl(b, ct, &why);
 		if(v < 0) {
 			sv_warn(b->arg, ct, why);
 			return rc_dup(unknown);
 		}
-		snprintf(expr, sizeof(expr), "asn_single_value(td, sptr, &der, "
-			"v%d, sizeof(v%d) - 1) %s 0", v, v, upper ? "!=" : ">");
+		/*
+		 * A local time is not the value with "Z" (X.680 46). The
+		 * encodings write it with "Z" (X.690 11.7.1), though, so a
+		 * local value listed admits the time with "Z" which is the
+		 * same here, and excludes only a local one (EXCEPT).
+		 */
+		if(b->etype == ASN_BASIC_GeneralizedTime) {
+			if(!b->local) zone = "!local && ";
+			else if(!upper) zone = "local && ";
+		}
+		if(*zone) b->zones = 1;
+		/*
+		 * With a local time inside, only "another value" is certain:
+		 * nothing is excluded by it (EXCEPT).
+		 */
+		if(asn1c_local_time_inside) {
+			sv_warn_text(b->arg, ct, upper ? "may not tell apart all of"
+				: "does not check", "a time with \"Z\" may be taken "
+				"for the local one, depending on the time zone of "
+				"the machine (X.680 46.2)");
+			if(!upper) return rc_dup("0");
+		}
+		snprintf(expr, sizeof(expr), "%sasn_single_value(td, sptr, &der, "
+			"v%d, sizeof(v%d) - 1) %s 0",
+			zone, v, v, upper ? "!=" : ">");
 		return rc_dup(expr);
 	}
 	case ACT_CT_SIZE:
@@ -1212,6 +1248,7 @@ sv_emit(arg_t *arg, asn1p_expr_type_e etype, const asn1p_constraint_t *ct,
 	b.decls = abuf_new();
 	b.count = 0;
 	b.bits = 0;
+	b.zones = 0;
 	if(!sv_type(etype)) {
 		/*
 		 * Checked elsewhere; random filling takes the values of an
@@ -1252,6 +1289,12 @@ sv_emit(arg_t *arg, asn1p_expr_type_e etype, const asn1p_constraint_t *ct,
 		OUT("asn_value_octets_t der = {0, 0, 0};\n");
 		OUT("int r;\n");
 		if(b.bits) sv_emit_bits(arg);
+		if(b.zones) {
+			OUT("const OCTET_STRING_t *t = (const OCTET_STRING_t *)sptr;\n");
+			OUT("int local = !t->size || !(memchr(t->buf, 'Z', t->size)\n");
+			OUT("\t|| memchr(t->buf, '+', t->size)\n");
+			OUT("\t|| memchr(t->buf, '-', t->size));\n");
+		}
 		OUT("\n");
 		OUT("(void)td; (void)sptr;\n");
 		OUT("r = %s;\n", e);
