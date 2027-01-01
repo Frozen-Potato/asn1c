@@ -1,0 +1,86 @@
+-- OK: Everything is fine
+
+-- isPrintable: a type written as an actual parameter takes the tag default,
+-- AUTOMATIC TAGS and EXTENSIBILITY IMPLIED of the module it is written in,
+-- not those of the template's module (X.683 9.8, X.680 13.4). Each ..i type
+-- below is written inline, each ..d type is the same with a name.
+
+ModuleInlineActualDefaults { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2866 }
+DEFINITIONS AUTOMATIC TAGS EXTENSIBILITY IMPLIED ::= BEGIN
+
+IMPORTS P{}, R{}, CL, PB{} FROM ModuleInlineActualTemplate
+	Q{} FROM ModuleInlineActualBetween
+	Y FROM ModuleInlineActualOther;
+
+Nseq ::= SEQUENCE {a INTEGER, b BOOLEAN OPTIONAL}
+Nset ::= SET {b INTEGER, a BOOLEAN}
+Ncho ::= CHOICE {b INTEGER, a BOOLEAN}
+Nlist ::= SEQUENCE OF CHOICE {b INTEGER, a BOOLEAN}
+Nenu ::= ENUMERATED {k, l}
+Ngrp ::= SEQUENCE {a INTEGER, ..., [[ b INTEGER ]]}
+Nrec ::= SEQUENCE {a INTEGER}
+Nin ::= SEQUENCE {a [1] INTEGER, b BOOLEAN}
+
+T ::= SEQUENCE {
+	seqi P{SEQUENCE {a INTEGER, b BOOLEAN OPTIONAL}},
+	seqd P{Nseq},
+	seti P{SET {b INTEGER, a BOOLEAN}},
+	setd P{Nset},
+	choi P{CHOICE {b INTEGER, a BOOLEAN}},
+	chod P{Ncho},
+	lsti P{SEQUENCE OF CHOICE {b INTEGER, a BOOLEAN}},
+	lstd P{Nlist},
+	enui P{ENUMERATED {k, l}},
+	enud P{Nenu},
+	grpi P{SEQUENCE {a INTEGER, ..., [[ b INTEGER ]]}},
+	grpd P{Ngrp},
+	reci R{SEQUENCE {a INTEGER}},
+	recd R{Nrec},
+	obji PB{{ {&id 1, &T SEQUENCE {a [1] INTEGER, b BOOLEAN}} }},
+	objd PB{{ {&id 1, &T Nin} }}
+}
+
+-- Equal actual parameters of two modules with other defaults: two types
+U ::= SEQUENCE {
+	here P{SEQUENCE {a INTEGER}},
+	there Y
+}
+
+-- A dummy reference inside an actual: each part as in the module it is in
+V ::= Q{SEQUENCE {q [1] INTEGER}}
+Vn ::= SEQUENCE {q [1] INTEGER}
+W ::= Q{Vn}
+
+END
+
+ModuleInlineActualTemplate { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2866 1 }
+DEFINITIONS EXPLICIT TAGS ::= BEGIN
+
+P{X} ::= SEQUENCE {v X}
+R{X} ::= SEQUENCE {v X, n R{X} OPTIONAL}
+CL ::= CLASS {&id INTEGER UNIQUE, &T}
+PB{CL:S} ::= SEQUENCE {i CL.&id ({S}), v CL.&T ({S}{@i})}
+
+END
+
+ModuleInlineActualBetween { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2866 2 }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+IMPORTS P{} FROM ModuleInlineActualTemplate;
+
+Q{Y} ::= P{SEQUENCE {a Y, b [3] INTEGER}}
+
+END
+
+ModuleInlineActualOther { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2866 3 }
+DEFINITIONS EXPLICIT TAGS ::= BEGIN
+
+IMPORTS P{} FROM ModuleInlineActualTemplate;
+
+Y ::= P{SEQUENCE {a INTEGER}}
+
+END

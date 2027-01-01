@@ -1035,6 +1035,26 @@ asn1print_constraint_explain(const char *dbg_name, asn1p_expr_type_e expr_type,
 	return 0;
 }
 
+/* Whether the DEFAULT of se names a value assignment of another module */
+static int
+names_other_module(const asn1p_module_t *mod, const asn1p_expr_t *se) {
+	const asn1p_value_t *v = se->marker.default_value;
+	const asn1p_expr_t *m;
+	const asn1p_ref_t *ref;
+
+	if(!(se->_mark & TM_COPIED_FOREIGN) || !v || v->type != ATV_REFERENCED)
+		return 0;
+	ref = v->value.reference;
+	if(ref->comp_count != 1 || !ref->module || ref->module == mod)
+		return 0;
+	TQ_FOR(m, &(ref->module->members), next)
+		if(m->meta_type == AMT_VALUE && m->expr_type != A1TC_UNIVERVAL
+		   && m->Identifier
+		   && !strcmp(m->Identifier, ref->components[0].name))
+			return 1;
+	return 0;
+}
+
 /* A component or alternative, with its OPTIONAL or DEFAULT */
 static void
 asn1print_member(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *se,
@@ -1048,6 +1068,14 @@ asn1print_member(asn1p_t *asn, asn1p_module_t *mod, asn1p_expr_t *se,
 		safe_printf(se->marker.default_value
 				&& se->marker.default_value->type == ATV_TYPE
 			? " DEFAULT" : " DEFAULT ");
+		/*
+		 * A component copied from another module (COMPONENTS OF):
+		 * its value name is that module's (X.680 14), and would read
+		 * as another one here.
+		 */
+		if(names_other_module(mod, se))
+			safe_printf("%s.", se->marker.default_value->value
+				.reference->module->ModuleName);
 		asn1print_value(se->marker.default_value, flags);
 	} else if((se->marker.flags & EM_OPTIONAL) == EM_OPTIONAL) {
 		safe_printf(" OPTIONAL");

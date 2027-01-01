@@ -26,8 +26,8 @@ BEGIN
 	PDU-2 ::= CHOICE {
 		main [3] INTEGER,
 		...,
-		ext1 [1] INTEGER,
-		ext0 [0] INTEGER
+		ext0 [0] INTEGER,
+		ext1 [1] INTEGER
 	}
 
 END

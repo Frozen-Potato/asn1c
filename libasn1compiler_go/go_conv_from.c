@@ -1197,7 +1197,8 @@ ioc_node_from_body(void *t) {
     }
     { char *_cf = go_cfmt("        switch (%s) {\n", idrd); s = go_ca(s, _cf); free(_cf); }
     for(int i = 0; i < nrows; i++) {
-        char *c = go_conv_ioc_want_pr_case(rows, nrows, i, pk, prbase);
+        char *c = go_conv_ioc_want_pr_case(rows, nrows, i, pk, prbase,
+                                           unk_pm != NULL);
         s = go_ca(s, c);
         free(c);
     }

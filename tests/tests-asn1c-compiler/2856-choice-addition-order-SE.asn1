@@ -1,0 +1,22 @@
+
+-- SE: Semantic error
+
+-- The tag of each extension addition of a CHOICE is canonically greater than
+-- those of the additions before it (X.680 29.7, 8.6): a UNIVERSAL tag comes
+-- before any context tag. The instance of a parameterized type is checked.
+
+ModuleChoiceAdditionOrder
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2856 }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+P{X} ::= CHOICE {
+	a [0] NULL,
+	...,
+	b [5] NULL,
+	c X
+}
+
+T ::= P{BOOLEAN}
+
+END

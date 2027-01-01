@@ -538,6 +538,7 @@ go_conv_record_ioc_row(const char *spec_cid, const char *id_member,
     r->id_literal = id_literal;
     r->id_type = r->id_type_module = NULL;
     r->crit_lit = NULL;
+    r->unlisted = 0;
     r->id_pred = id_pred ? go_cstrdup(id_pred) : NULL;
 }
 
@@ -574,6 +575,12 @@ go_conv_record_ioc_id_type(const char *type, const char *module) {
     if(!g_go_conv_n_iocs) return;
     g_go_conv_iocs[g_go_conv_n_iocs - 1].id_type = go_cstrdup(type);
     g_go_conv_iocs[g_go_conv_n_iocs - 1].id_type_module = go_cstrdup(module);
+}
+
+/* The row recorded last is of an extensible linked set */
+void
+go_conv_record_ioc_unlisted(void) {
+    if(g_go_conv_n_iocs) g_go_conv_iocs[g_go_conv_n_iocs - 1].unlisted = 1;
 }
 
 /* The value of the criticality column of the row recorded last, where it has

@@ -1,0 +1,74 @@
+-- OK: Everything is fine
+
+-- isPrintable: a value named in a constraint or a DEFAULT is the one of the
+-- module where it is written (X.680 25.5, 30.1; X.683 9.8), also when
+-- the module which uses the type has a value of the same name.
+
+ModuleReferenceUser { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2867 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS A, B, C, CL, o, P{} FROM ModuleReferenceMiddle;
+
+max INTEGER ::= 5
+str IA5String ::= "xyz"
+En ::= ENUMERATED {l, k}
+env En ::= k
+Foo ::= INTEGER (0..255)
+
+T ::= SEQUENCE {COMPONENTS OF B, z NULL}
+S ::= SEQUENCE {a a < C, b b < C}
+D ::= SEQUENCE {
+	i CL.&id ({Os}),
+	a CL.&v ({Os}{@i}),
+	d CL.&Dt ({Os}{@i})
+}
+Os CL ::= {o}
+R ::= SEQUENCE {
+	c P{Foo (3..max)},
+	n P{INTEGER (0..max)},
+	s P{OCTET STRING (SIZE (0..max))},
+	f P{IA5String (FROM (str))},
+	m P{SEQUENCE {a INTEGER DEFAULT max, e En DEFAULT env}}
+}
+
+END
+
+ModuleReferenceMiddle { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2867 1 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS A, C, CL, o FROM ModuleReferenceHome;
+
+max INTEGER ::= 2
+str IA5String ::= "q"
+
+B ::= SEQUENCE {COMPONENTS OF A}
+P{X} ::= SEQUENCE {v X}
+
+END
+
+ModuleReferenceHome { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2867 2 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+max INTEGER ::= 7
+str IA5String ::= "abc"
+En ::= ENUMERATED {k, l, m}
+env En ::= l
+
+A ::= SEQUENCE {
+	a INTEGER (0..max) DEFAULT max,
+	b IA5String (FROM (str)) OPTIONAL,
+	e En DEFAULT env,
+	s SEQUENCE (SIZE (0..max)) OF INTEGER (1..max)
+}
+C ::= CHOICE {
+	a INTEGER (0..max),
+	b SEQUENCE {x INTEGER (0..max) DEFAULT max}
+}
+CL ::= CLASS {&id INTEGER UNIQUE, &v INTEGER (0..max) DEFAULT max,
+	&Dt DEFAULT INTEGER (0..max)}
+o CL ::= {&id 1}
+
+END

@@ -1,0 +1,22 @@
+
+-- OK: Everything is fine
+
+-- No automatic tagging applies to a list whose root has a tag (X.680 25.3):
+-- tags in [[ ]] groups are free. Tags written inside the type of an addition
+-- are not tags of the addition (25.9).
+
+ModuleGroupFreeTags
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2859 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+T ::= SEQUENCE { a [0] INTEGER, ..., [[ b [1] INTEGER, c [2] BOOLEAN ]] }
+
+U ::= SEQUENCE { a INTEGER, ...,
+	[[ b SEQUENCE { x [7] INTEGER }, c CHOICE { y [1] NULL } ]] }
+
+P{X} ::= SEQUENCE { a INTEGER, ..., [[ b X ]] }
+
+V ::= P{[3] INTEGER}
+
+END

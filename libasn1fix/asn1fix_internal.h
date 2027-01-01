@@ -182,6 +182,26 @@ void asn1f_forget_mismatches(void);
  */
 #define ASN1F_BODY_VALUE "Asn1cBodyValue-"
 /* "Asn1cBodyType-M.Name": a type name of the body of a parameterized set */
+/* A type member of the actual's module for it; a reference to it (param.c) */
+asn1p_expr_t *asn1f_reference_actual(asn1p_expr_t *actual, int lineno);
+
+/*
+ * Written before the actual parameter of a dummy which is a component in the
+ * body of a parameterized object or object set: a tag which no module writes.
+ */
+#define ASN1F_DUMMY_NUMBER 2147483646
+#define ASN1F_DUMMY_TAG "[PRIVATE 2147483646] "
+
+/* The token before a name in the text of a body (cws.c) */
+enum {
+	ASN1F_PLACE_TAG = 1,		/* "]" */
+	ASN1F_PLACE_ACTUAL = 2,		/* "{" or "," */
+	ASN1F_PLACE_IMPLICIT = 4,	/* IMPLICIT */
+	ASN1F_PLACE_NAME = 8,		/* an identifier */
+	ASN1F_PLACE_COMPONENT = 16	/* one naming a component */
+};
+int asn1f_dummy_place(const char *body, size_t at);
+
 #define ASN1F_BODY_TYPE "Asn1cBodyType-"
 /*
  * Before the module name of an ASN1F_BODY_TYPE mark: the type is a dummy

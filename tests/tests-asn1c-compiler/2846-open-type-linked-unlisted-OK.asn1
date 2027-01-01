@@ -1,0 +1,104 @@
+
+-- OK: Everything is fine
+
+-- With -fopen-type-unknown, a value that no listed type of an extensible
+-- linked object set decodes is kept as received (X.681 12.5, 12.9).
+-- The S* types are what the sender writes: the same encodings with types
+-- the receiver's linked sets do not list.
+
+ModuleOpenTypeLinkedUnlisted
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2846 }
+	DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	ERR ::= CLASS { &code INTEGER UNIQUE, &Par OPTIONAL }
+		WITH SYNTAX { [&Par] CODE &code }
+	OP ::= CLASS { &id INTEGER UNIQUE, &Errs ERR }
+		WITH SYNTAX { ID &id ERRS &Errs }
+
+	-- a listed type whose constraint is broken is still that type
+	Small ERR ::= { {INTEGER (0..7) CODE 1}, ... }
+
+	-- extensible, two types
+	Two ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2}, ... }
+	-- extensible, one type
+	One ERR ::= { {BOOLEAN CODE 1}, ... }
+	-- closed
+	Shut ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2} }
+	-- takes the extension marker of the set it refers to (X.681 12.5)
+	Ref ERR ::= { One }
+	-- an object without a type
+	Bare ERR ::= { {INTEGER CODE 1} | {CODE 2}, ... }
+
+	Ops OP ::= { {ID 1 ERRS {Two}} | {ID 2 ERRS {One}} |
+		{ID 3 ERRS {Shut}} | {ID 4 ERRS {Ref}} | {ID 5 ERRS {Bare}}, ... }
+	-- one listed type only
+	Single OP ::= { {ID 2 ERRS {One}} | {ID 3 ERRS {{BOOLEAN CODE 1}}} |
+		{ID 6 ERRS {Small}}, ... }
+
+	T ::= SEQUENCE {
+		id	OP.&id ({Ops}),
+		v	OP.&Errs.&Par ({Ops}{@id}),
+		o	OP.&Errs.&Par ({Ops}{@id}) OPTIONAL,
+		l	SEQUENCE OF OP.&Errs.&Par ({Ops}{@id}),
+		s	SET OF OP.&Errs.&Par ({Ops}{@id}),
+		c	CHOICE {
+			a	OP.&Errs.&Par ({Ops}{@id}),
+			b	NULL
+		},
+		n	SEQUENCE {
+			v	OP.&Errs.&Par ({Ops}{@..id})
+		},
+		...,
+		[[	g	OP.&Errs.&Par ({Ops}{@id}) OPTIONAL,
+			h	BOOLEAN OPTIONAL ]]
+	}
+
+	U ::= SEQUENCE {
+		id	OP.&id ({Single}),
+		v	OP.&Errs.&Par ({Single}{@id}),
+		l	SEQUENCE OF OP.&Errs.&Par ({Single}{@id})
+	}
+
+	-- the identifier follows the value in the BER encoding
+	W ::= SET {
+		v	[1] OP.&Errs.&Par ({Ops}{@id}),
+		l	[2] SEQUENCE OF OP.&Errs.&Par ({Ops}{@id}),
+		id	[3] OP.&id ({Ops})
+	}
+
+	Other ::= SEQUENCE { x INTEGER, y INTEGER }
+
+	CL ::= CLASS { &Type }
+
+	ST ::= SEQUENCE {
+		id	INTEGER,
+		v	CL.&Type,
+		o	CL.&Type OPTIONAL,
+		l	SEQUENCE OF CL.&Type,
+		s	SET OF CL.&Type,
+		c	CHOICE {
+			a	CL.&Type,
+			b	NULL
+		},
+		n	SEQUENCE {
+			v	CL.&Type
+		},
+		...,
+		[[	g	CL.&Type OPTIONAL,
+			h	BOOLEAN OPTIONAL ]]
+	}
+
+	SU ::= SEQUENCE {
+		id	INTEGER,
+		v	CL.&Type,
+		l	SEQUENCE OF CL.&Type
+	}
+
+	SW ::= SET {
+		v	[1] CL.&Type,
+		l	[2] SEQUENCE OF CL.&Type,
+		id	[3] INTEGER
+	}
+
+END

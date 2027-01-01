@@ -70,6 +70,7 @@
  * the Flat structure, a pointer in the Go structure, NULL/nil = absent. */
 void go_conv_record_ioc_id_type(const char *type, const char *module);
 void go_conv_record_ioc_crit_lit(const char *literal);
+void go_conv_record_ioc_unlisted(void);
 /* A row of the object set without a type: an OPTIONAL open type is absent
  * for its id (X.682 10.17) */
 void go_conv_record_ioc_bare_row(const char *spec_cid, int64_t id,

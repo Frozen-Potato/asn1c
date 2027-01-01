@@ -12,6 +12,8 @@
 #include "asn1fix_tags.h"
 #include "asn1fix_crange.h"
 #include "asn1fix_param.h"
+#include <asn1parser.h>
+#include <asn1p_expr_str.h>
 
 /* Recursive settings, "obj {TYPE T}" with "T ::= obj.&Type", end here. */
 #define	OBJFIELD_DEPTH	32
@@ -848,7 +850,8 @@ keep_defaults(arg_t *arg, asn1p_expr_t *expr, asn1p_module_t *from) {
 	asn1p_expr_t *m;
 
 	/* what a parameter brought in stays its own module's (X.683 9.8) */
-	if(expr->module) from = expr->module;
+	if(expr->defaults_of) from = expr->defaults_of;
+	else if(expr->module) from = expr->module;
 	expr->defaults_of = from;
 	write_tag_mode(arg, expr, from);
 	TQ_FOR(m, &(expr->members), next)
@@ -856,6 +859,302 @@ keep_defaults(arg_t *arg, asn1p_expr_t *expr, asn1p_module_t *from) {
 	if(expr->rhs_pspecs)
 		TQ_FOR(m, &(expr->rhs_pspecs->members), next)
 			keep_defaults(arg, m, from);
+}
+
+/*
+ * Whether a type of the actual parameter means something else in "to".
+ * Unlike needs_environment(), IMPLICIT and AUTOMATIC TAGS read a written tag
+ * alike, so that nothing changes between two such modules.
+ */
+static int
+actual_differs(const asn1p_expr_t *expr, const asn1p_module_t *to) {
+	const int impl = MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS;
+	const asn1p_expr_t *m;
+
+	if(expr->module && expr->module != to && !expr->defaults_of) {
+		const int x = expr->module->module_flags, y = to->module_flags;
+		struct asn1p_type_tag_s tag = expr->tag;
+
+		if(tag.tag_class != TC_NOCLASS
+		   && *asn1p_tag_type_mode(&tag) == TM_DEFAULT
+		   && !(x & impl) != !(y & impl))
+			return 1;
+		if((expr->expr_type == ASN_CONSTR_SEQUENCE
+		    || expr->expr_type == ASN_CONSTR_SET
+		    || expr->expr_type == ASN_CONSTR_CHOICE)
+		   && (((x ^ y) & (MSF_AUTOMATIC_TAGS
+				   | MSF_EXTENSIBILITY_IMPLIED))
+		       || !(x & impl) != !(y & impl)))
+			return 1;
+		if(expr->expr_type == ASN_BASIC_ENUMERATED
+		   && ((x ^ y) & MSF_EXTENSIBILITY_IMPLIED))
+			return 1;
+	}
+	TQ_FOR(m, &(expr->members), next)
+		if(actual_differs(m, to)) return 1;
+	if(expr->rhs_pspecs && actual_differs(expr->rhs_pspecs, to))
+		return 1;
+	return 0;
+}
+
+static void
+names_are_home(asn1p_expr_t *expr, const asn1p_module_t *to) {
+	asn1p_expr_t *m;
+
+	if(expr->module && expr->module != to)
+		expr->_mark |= TM_NAMES_HOME;
+	TQ_FOR(m, &(expr->members), next)
+		names_are_home(m, to);
+	if(expr->rhs_pspecs)
+		names_are_home(expr->rhs_pspecs, to);
+}
+
+/*
+ * X.683 9.8: the tag default in an ActualParameter is that of the module it
+ * is written in, not that of the template of module "tmpl"; likewise
+ * AUTOMATIC TAGS and EXTENSIBILITY IMPLIED of the types written in it
+ * (X.680 13.4: "each type in the module").
+ */
+void
+asn1f_keep_actual_defaults(arg_t *arg, asn1p_expr_t *pspecs,
+		const asn1p_module_t *tmpl) {
+	asn1p_expr_t *ap;
+
+	TQ_FOR(ap, &(pspecs->members), next)
+		if((ap->meta_type == AMT_TYPE || ap->meta_type == AMT_TYPEREF)
+		   && ap->module) {
+			names_are_home(ap, tmpl);
+			if(actual_differs(ap, tmpl))
+				keep_defaults(arg, ap, ap->module);
+		}
+}
+
+static int put_type(arg_t *arg, asn1p_expr_t *user,
+		const asn1p_expr_t *setting, asn1p_module_t *smod, int named);
+
+/*
+ * An actual parameter of a parameterized object or object set which is put
+ * into the text of the body is read with the body's defaults (X.683 9.8).
+ * Where they differ for it, the text names it instead, and the type kept
+ * here takes the place of the name when the object is read.
+ */
+#define	HIDDEN	"Asn1cActual-"
+
+static struct hidden_actual {
+	char *text;
+	asn1p_module_t *writer;
+	asn1p_expr_t *type;
+	const char *named;	/* the member made of it, if any */
+} *hidden;
+static size_t hidden_count;
+
+/*
+ * The name to write for "text", or NULL if it is to stay; free() it.
+ * "tagged": it begins with a tag and the dummy gets another one, so the type
+ * is kept whatever the defaults are.
+ */
+char *
+asn1f_hide_actual(arg_t *arg, const char *text, asn1p_module_t *writer,
+		const asn1p_module_t *reader, int tagged) {
+	const char *p;
+	asn1p_expr_t *type = NULL;
+	asn1p_module_t *tmod;
+	asn1p_t *asn;
+	char *buf, *name;
+	size_t i, size;
+	int len;
+
+	if(!writer || !reader || (!tagged && (writer == reader
+	   || writer->module_flags == reader->module_flags
+	   /* a written tag or list; ENUMERATED has a "{" as well */
+	   || !strpbrk(text, "[{"))))
+		return NULL;
+	for(p = text; isspace((unsigned char)*p); p++)
+		;
+	if(*p == '{')	/* a value, value set or object */
+		return NULL;
+
+	for(i = 0; i < hidden_count; i++)
+		if(hidden[i].writer == writer && !strcmp(hidden[i].text, text))
+			break;
+	if(i == hidden_count) {
+		size = strlen(text) + 64;
+		buf = malloc(size);
+		assert(buf);
+		len = snprintf(buf, size,
+			"M DEFINITIONS ::=\nBEGIN\nX ::= %s\nEND\n", text);
+		asn = asn1p_parse_buffer(buf, len, writer->source_file_name, 1,
+			A1P_TAGS_OF(writer));
+		free(buf);
+		tmod = asn ? TQ_FIRST(&(asn->modules)) : NULL;
+		type = tmod ? TQ_REMOVE(&(tmod->members), next) : NULL;
+		if(asn) asn1p_delete(asn);
+		if(!type || (type->meta_type != AMT_TYPE
+			     && type->meta_type != AMT_TYPEREF)) {
+			asn1p_expr_free(type);
+			return NULL;
+		}
+		type->parent_expr = NULL;
+		asn1p_expr_set_source(type, writer, arg->expr
+			? arg->expr->_lineno : 0);
+		hidden = realloc(hidden, (i + 1) * sizeof(*hidden));
+		assert(hidden);
+		hidden[i].text = strdup(text);
+		hidden[i].writer = writer;
+		hidden[i].type = type;
+		hidden[i].named = NULL;
+		hidden_count++;
+	}
+	if(!tagged && !actual_differs(hidden[i].type, reader))
+		return NULL;
+	name = malloc(sizeof(HIDDEN) + 24);
+	assert(name);
+	snprintf(name, sizeof(HIDDEN) + 24, HIDDEN "%zu", i);
+	return name;
+}
+
+/* The marks of ASN1F_DUMMY_TAG become TM_TYPE_DUMMY */
+void
+asn1f_unmark_dummies(asn1p_expr_t *expr) {
+	asn1p_expr_t *m;
+
+	if(expr->tag.tag_class == TC_PRIVATE
+	   && expr->tag.tag_value == ASN1F_DUMMY_NUMBER) {
+		memset(&expr->tag, 0, sizeof(expr->tag));
+		expr->_mark |= TM_TYPE_DUMMY;
+	}
+	TQ_FOR(m, &(expr->members), next)
+		asn1f_unmark_dummies(m);
+	if(expr->rhs_pspecs) asn1f_unmark_dummies(expr->rhs_pspecs);
+}
+
+/*
+ * "name" with the marks gone and the actual parameters written out, to name
+ * a member of the open type; NULL if it has neither; free() it.
+ */
+char *
+asn1f_shown_name(const char *name) {
+	const char *mark = name ? strstr(name, ASN1F_DUMMY_TAG) : NULL;
+	const char *p = name ? strstr(name, HIDDEN) : NULL;
+	const asn1p_ref_t *ref;
+	const char *text = "", *rest;
+	char *end, *out, *more;
+	size_t i, size;
+
+	if(mark && (!p || mark < p)) {
+		p = mark;
+		rest = mark + strlen(ASN1F_DUMMY_TAG);
+	} else if(p) {
+		i = strtoul(p + sizeof(HIDDEN) - 1, &end, 10);
+		if(i >= hidden_count) return NULL;
+		rest = end;
+		ref = hidden[i].type->reference;
+		/* a reference alone is named by its last component */
+		if(p == name && !*end && ref)
+			return strdup(ref->components[ref->comp_count - 1]
+				.name);
+		text = hidden[i].text;
+		while(isspace((unsigned char)*text)) text++;
+	} else {
+		return NULL;
+	}
+	size = strlen(name) + strlen(text) + 1;
+	out = malloc(size);
+	assert(out);
+	snprintf(out, size, "%.*s%s%s", (int)(p - name), name, text, rest);
+	for(i = strlen(out); i && isspace((unsigned char)out[i - 1]); i--)
+		out[i - 1] = '\0';
+	more = asn1f_shown_name(out);
+	if(more) {
+		free(out);
+		return more;
+	}
+	return out;
+}
+
+/*
+ * The kept types take the places of their names in "expr", a type of the
+ * body of module "body".  -1: failed.
+ */
+int
+asn1f_unhide_actuals(arg_t *arg, asn1p_expr_t *expr, asn1p_module_t *body) {
+	const asn1p_ref_t *ref;
+	asn1p_expr_t *m;
+
+	TQ_FOR(m, &(expr->members), next)
+		if(asn1f_unhide_actuals(arg, m, body)) return -1;
+	if(expr->rhs_pspecs
+	   && asn1f_unhide_actuals(arg, expr->rhs_pspecs, body))
+		return -1;
+	/* one kept type may name another */
+	while((ref = expr->reference) && expr->meta_type == AMT_TYPEREF
+	   && !strncmp(ref->components[ref->comp_count - 1].name, HIDDEN,
+		       sizeof(HIDDEN) - 1)) {
+		const size_t i = strtoul(ref->components[ref->comp_count - 1]
+			.name + sizeof(HIDDEN) - 1, NULL, 10);
+		const int dummy = expr->_mark & TM_TYPE_DUMMY;
+		asn1p_expr_t *type;
+
+		if(i >= hidden_count) return 0;
+		type = asn1p_expr_clone_with_actuals(hidden[i].type, 0);
+		if(!type) return -1;
+		keep_defaults(arg, type, hidden[i].writer);
+		names_are_home(type, NULL);
+		/*
+		 * A tag of its own is wrapped by the one which the dummy gets:
+		 * refer to the actual by a type of its module.
+		 */
+		if(dummy && type->tag.tag_class != TC_NOCLASS) {
+			asn1p_ref_t *named;
+			if(hidden[i].named) {
+				asn1p_expr_free(type);
+				named = asn1p_ref_new(expr->_lineno,
+					hidden[i].writer);
+				if(!named || asn1p_ref_add_component(named,
+						hidden[i].named, RLT_UNKNOWN))
+					return -1;
+			} else {
+				asn1p_expr_t *r;
+				type->module = hidden[i].writer;
+				r = asn1f_reference_actual(type, expr->_lineno);
+				if(!r) {
+					asn1p_expr_free(type);
+					return -1;
+				}
+				hidden[i].named = type->Identifier;
+				named = r->reference;
+				r->reference = NULL;
+				asn1p_expr_free(r);
+			}
+			asn1p_ref_free(expr->reference);
+			expr->reference = named;
+			expr->module = hidden[i].writer;
+			expr->_mark |= TM_NAMES_HOME;
+			break;
+		}
+		/* a tag written in the body stays that of the body */
+		int own = expr->tag.tag_class != TC_NOCLASS
+			&& *asn1p_tag_type_mode(&expr->tag) == TM_DEFAULT;
+		if(own && type->tag.tag_class != TC_NOCLASS) {
+			*asn1p_tag_type_mode(&expr->tag) = (body->module_flags
+				& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS))
+				? TM_IMPLICIT : TM_EXPLICIT;
+			own = 0;
+		}
+		if(put_type(arg, expr, type, hidden[i].writer, 0)) {
+			asn1p_expr_free(type);
+			return -1;
+		}
+		if(own) {
+			*asn1p_tag_type_mode(&expr->tag) = TM_DEFAULT;
+			write_tag_mode(arg, expr, body);
+		}
+		expr->defaults_of = hidden[i].writer;
+		expr->module = hidden[i].writer;
+		expr->_mark |= TM_NAMES_HOME;
+		asn1p_expr_free(type);
+	}
+	return 0;
 }
 
 /* "expr" takes the place of "obj.&Type" in user. */

@@ -17,8 +17,8 @@ BEGIN
 	T ::= SET {
 		b [2] INTEGER,
 		...,
-		a [1] INTEGER,
-		c [0] INTEGER OPTIONAL
+		a [0] INTEGER,
+		c [1] INTEGER OPTIONAL
 	}
 
 END

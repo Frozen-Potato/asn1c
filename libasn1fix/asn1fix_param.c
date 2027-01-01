@@ -196,7 +196,6 @@ is_braced_identifier(const resolver_arg_t *rarg, const asn1p_value_t *v,
 	return 0;
 }
 
-static asn1p_expr_t *reference_actual(asn1p_expr_t *actual, int lineno);
 
 /* Whether two written objects are the same: then they get one name */
 static int
@@ -257,7 +256,7 @@ name_object(arg_t *arg, const asn1p_ref_t *governor,
 			return strdup(old->Identifier);
 		}
 	}
-	ref = reference_actual(obj, line);
+	ref = asn1f_reference_actual(obj, line);
 	if(!ref) goto failed;
 	asn1p_expr_free(ref);
 	return strdup(obj->Identifier);
@@ -357,7 +356,6 @@ write_object_name(asn1p_value_t *v, const char *dummy, const char *name,
 
 static asn1p_expr_t *note_lookup(resolver_arg_t *rarg, asn1p_module_t *mod,
 		const asn1p_ref_t *ref);
-static asn1p_expr_t *reference_actual(asn1p_expr_t *actual, int lineno);
 
 /*
  * Whether the parameterized assignment being specialized is that of an
@@ -546,7 +544,7 @@ name_binding(resolver_arg_t *rarg, asn1p_expr_t *binding, int k,
 		if(!made) return -1;
 		made->module = mod;
 		made->_mark |= TM_MADE_ACTUAL;
-		asn1p_expr_t *ref = reference_actual(made, made->_lineno);
+		asn1p_expr_t *ref = asn1f_reference_actual(made, made->_lineno);
 		if(!ref) goto failed;
 		text = made->Identifier;
 		asn1p_expr_free(ref);
@@ -1638,6 +1636,9 @@ asn1f_parameterization_fork(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *rhs_ps
 		return NULL;
 	}
 
+	/* before the comparison with the instances made already */
+	asn1f_keep_actual_defaults(arg, rhs_pspecs, expr->module);
+
 	/*
 	 * The governor of a parameter is a type or a class (X.683 8.3): its
 	 * name shall be defined, in the module of the assignment or imported
@@ -2533,6 +2534,34 @@ compare_instances(arg_t *arg, const asn1p_constraint_t *a,
     return compare_object_sets(arg, a, b, 1);
 }
 
+/*
+ * Whether equal notation makes equal types: not where AUTOMATIC TAGS or
+ * EXTENSIBILITY IMPLIED of the two writers differ (X.683 9.8).
+ */
+static int
+same_defaults(const asn1p_expr_t *a, const asn1p_expr_t *b) {
+	const asn1p_expr_t *am, *bm;
+	int differ = 0;
+
+	if(a->module && b->module)
+		differ = asn1p_expr_module_flags(a, a->module)
+			^ asn1p_expr_module_flags(b, b->module);
+	if((a->expr_type == ASN_CONSTR_SEQUENCE
+	    || a->expr_type == ASN_CONSTR_SET
+	    || a->expr_type == ASN_CONSTR_CHOICE)
+	   && (differ & (MSF_AUTOMATIC_TAGS | MSF_EXTENSIBILITY_IMPLIED)))
+		return 0;
+	if(a->expr_type == ASN_BASIC_ENUMERATED
+	   && (differ & MSF_EXTENSIBILITY_IMPLIED))
+		return 0;
+	for(am = TQ_FIRST(&a->members), bm = TQ_FIRST(&b->members); am && bm;
+	    am = TQ_NEXT(am, next), bm = TQ_NEXT(bm, next))
+		if(!same_defaults(am, bm)) return 0;
+	if(a->rhs_pspecs && b->rhs_pspecs)
+		return same_defaults(a->rhs_pspecs, b->rhs_pspecs);
+	return 1;
+}
+
 static int
 compare_specializations(arg_t *arg, const asn1p_expr_t *a,
                         const asn1p_expr_t *b) {
@@ -2541,6 +2570,7 @@ compare_specializations(arg_t *arg, const asn1p_expr_t *a,
     /* also once asn1f_strip_body_marks() has taken the marks out */
     int marked = asn1p_value_set_compare_marked(1);
     int ret = asn1p_expr_compare(a, b);
+    if(ret == 0 && !same_defaults(a, b)) ret = -1;
     if(ret == 0) {
         const asn1p_expr_t *am = TQ_FIRST(&a->members);
         const asn1p_expr_t *bm = TQ_FIRST(&b->members);
@@ -2589,8 +2619,8 @@ dummy_gets_automatic_tag(const asn1p_expr_t *expr) {
  * Its tag keeps that environment, including when an explicit dummy tag
  * wraps the actual's entire encoding.
  */
-static asn1p_expr_t *
-reference_actual(asn1p_expr_t *actual, int lineno) {
+asn1p_expr_t *
+asn1f_reference_actual(asn1p_expr_t *actual, int lineno) {
 	asn1p_module_t *module = actual->module;
 	asn1p_expr_t *ref = asn1p_expr_new(lineno, module);
 	char name[64];
@@ -3283,7 +3313,7 @@ resolve_expr(asn1p_expr_t *expr_to_resolve, void *resolver_arg) {
 			if(nex->tag.tag_class != TC_NOCLASS
 			   || (expr_to_resolve == rarg->original_expr
 			       && TQ_FIRST(&nex->members))) {
-				asn1p_expr_t *ref = reference_actual(nex, expr_to_resolve->_lineno);
+				asn1p_expr_t *ref = asn1f_reference_actual(nex, expr_to_resolve->_lineno);
 				if(!ref) {
 					asn1p_expr_free(nex);
 					errno = ENOMEM;
@@ -4884,31 +4914,27 @@ actual_text(arg_t *arg, int cross, const asn1p_value_t *bv, char **out,
  */
 static int
 name_text(arg_t *arg, const asn1p_expr_t *tmpl, const asn1p_expr_t *bind,
-		const char *next, char **out, size_t *len, size_t *cap) {
+		const char *next, int place, char **out, size_t *len, size_t *cap) {
 	const asn1p_module_t *m = bind->module;
 	const char *name = (const char *)bind->value->value.string.buf;
 	const char *tag = "", *dummy = "";
 	const char *mark, *mn;
 	asn1p_expr_t *made = NULL, *ref = NULL;
 	int keyword = bind->expr_type != A1TC_REFERENCE;
-	size_t p = *len, w, n;
+	size_t n;
 
 	/* "C.&f": a class */
 	if(bind->tag.tag_value && *next != '.') {
-		while(p && isspace((unsigned char)(*out)[p - 1])) p--;
-		for(w = p; w && (isalnum((unsigned char)(*out)[w - 1])
-				 || (*out)[w - 1] == '-'); w--)
-			;
-		if(p && (*out)[p - 1] == ']'
+		if((place & ASN1F_PLACE_TAG)
 		   && (tmpl->module->module_flags
 			& (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS))) {
 			tag = " EXPLICIT ";
-		} else if(p - w == 8 && !memcmp(*out + w, "IMPLICIT", 8)) {
+		} else if(place & ASN1F_PLACE_IMPLICIT) {
 			FATAL("IMPLICIT cannot tag the untagged type "
 			      "parameter %s at line %d (X.680 31.2.9)",
 			      bind->Identifier, tmpl->_lineno);
 			return -1;
-		} else if(p > w && islower((unsigned char)(*out)[w])
+		} else if((place & ASN1F_PLACE_NAME)
 			  && (tmpl->module->module_flags
 				& MSF_AUTOMATIC_TAGS)) {
 			dummy = ASN1F_AS_DUMMY;
@@ -4920,7 +4946,7 @@ name_text(arg_t *arg, const asn1p_expr_t *tmpl, const asn1p_expr_t *bind,
 				made->meta_type = AMT_TYPE;
 				made->expr_type = bind->expr_type;
 				made->_mark |= TM_MADE_ACTUAL;
-				ref = reference_actual(made, made->_lineno);
+				ref = asn1f_reference_actual(made, made->_lineno);
 				if(!ref) {
 					asn1p_expr_free(made);
 					return -1;
@@ -5116,6 +5142,7 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 					&& q < n && (b[q] == ',' || b[q] == '}');
 				if(bind->meta_type == AMT_TYPEREF
 					? name_text(arg, tmpl, bind, b + j,
+						asn1f_dummy_place(b, i),
 						&out, &len, &cap)
 					: actual_text(arg, cross, bind->value,
 						&out, &len, &cap, in_list)) {

@@ -1,0 +1,24 @@
+-- A component with two table constraints through a link field is checked by
+-- both (X.682 10.6, 10.19 to 10.21, X.681 12.9)
+GoLinkedTwoTables DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+	ERR ::= CLASS { &code INTEGER UNIQUE, &Type, &v INTEGER }
+		WITH SYNTAX {&Type CODE &code V &v}
+	OP ::= CLASS { &id INTEGER UNIQUE, &Errs ERR } WITH SYNTAX {ID &id ERRS &Errs}
+	S OP ::= {
+		{ID 1 ERRS {{INTEGER CODE 1 V 10}, ...}} |
+		{ID 2 ERRS {{BOOLEAN CODE 1 V 20}}}
+	}
+	T OP ::= {
+		{ID 1 ERRS {{INTEGER CODE 1 V 10}}} |
+		{ID 2 ERRS {{INTEGER CODE 1 V 10}}}
+	}
+	Obj ::= SEQUENCE {
+		id OP.&id ({S}) ({T}),
+		a OP.&Errs.&Type ({S}{@id}) ({T}{@id}),
+		v OP.&Errs.&v ({S}{@id}) ({T}{@id})
+	}
+	List ::= SEQUENCE {
+		id OP.&id ({S}) ({T}),
+		l SEQUENCE OF OP.&Errs.&Type ({S}{@id}) ({T}{@id})
+	}
+END

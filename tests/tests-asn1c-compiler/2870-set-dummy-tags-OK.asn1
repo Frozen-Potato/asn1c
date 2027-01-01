@@ -1,0 +1,93 @@
+-- OK: Everything is fine
+
+-- isPrintable: in the body of a parameterized object set or object a tag on
+-- a dummy type, written or automatic, is explicit (X.680 31.2.7 c), and an
+-- actual which begins with a tag does not switch automatic tagging off
+-- (X.680 25.2, 25.3). The T.. and R.. types of one letter encode alike.
+
+ModuleSetDummyTags { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2870 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS CL, P{}, PW{}, Q{}, pw{}, PC{}, po{}, PS{}, PG{}, PL{}, PO{} FROM ModuleSetDummyTagsTemplate
+	Pi{}, Pj{} FROM ModuleSetDummyTagsImplicit;
+
+Nm ::= INTEGER
+
+Wa CL ::= {PW{INTEGER}}
+Wb CL ::= {PW{SEQUENCE {m INTEGER}}}
+Wc CL ::= {PW{[5] INTEGER}}
+Wd CL ::= {Q{Nm}}
+We CL ::= {Q{[5] Nm}}
+o CL ::= pw{[5] INTEGER}
+Wf CL ::= {o}
+Wg CL ::= {Pi{INTEGER}}
+-- comments and strings are no part of the notation around a dummy
+Wh CL ::= {PC{INTEGER}}
+Wi CL ::= {Pj{INTEGER}}
+p CL ::= po{INTEGER}
+Wj CL ::= {p}
+Wk CL ::= {PS{INTEGER}}
+Wl CL ::= {PG{[5] INTEGER}}
+-- a set after a type which ends in "OF Type" (row 1080)
+Wm CL ::= {PO{INTEGER}}
+
+Ra ::= P{INTEGER}
+Rb ::= P{SEQUENCE {m INTEGER}}
+Rc ::= P{[5] INTEGER}
+Rd ::= P{Nm}
+Re ::= P{[5] Nm}
+Rf ::= P{[5] INTEGER}
+Rg ::= SEQUENCE {q [0] EXPLICIT INTEGER, r [1] IMPLICIT OCTET STRING}
+Rk ::= SEQUENCE {z [0] IA5String DEFAULT "q T {", q [1] EXPLICIT INTEGER}
+Rl ::= PL{[5] INTEGER}
+Rm ::= SEQUENCE OF [3] EXPLICIT INTEGER
+
+Ta ::= SEQUENCE {i CL.&id ({Wa}), v CL.&T ({Wa}{@i})}
+Tb ::= SEQUENCE {i CL.&id ({Wb}), v CL.&T ({Wb}{@i})}
+Tc ::= SEQUENCE {i CL.&id ({Wc}), v CL.&T ({Wc}{@i})}
+Td ::= SEQUENCE {i CL.&id ({Wd}), v CL.&T ({Wd}{@i})}
+Te ::= SEQUENCE {i CL.&id ({We}), v CL.&T ({We}{@i})}
+Tf ::= SEQUENCE {i CL.&id ({Wf}), v CL.&T ({Wf}{@i})}
+Tg ::= SEQUENCE {i CL.&id ({Wg}), v CL.&T ({Wg}{@i})}
+Th ::= SEQUENCE {i CL.&id ({Wh}), v CL.&T ({Wh}{@i})}
+Ti ::= SEQUENCE {i CL.&id ({Wi}), v CL.&T ({Wi}{@i})}
+Tj ::= SEQUENCE {i CL.&id ({Wj}), v CL.&T ({Wj}{@i})}
+Tk ::= SEQUENCE {i CL.&id ({Wk}), v CL.&T ({Wk}{@i})}
+Tl ::= SEQUENCE {i CL.&id ({Wl}), v CL.&T ({Wl}{@i})}
+Tm ::= SEQUENCE {i CL.&id ({Wm}), v CL.&T ({Wm}{@i})}
+
+END
+
+ModuleSetDummyTagsTemplate { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2870 1 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS {&id INTEGER UNIQUE, &T}
+P{T} ::= SEQUENCE {q T, r OCTET STRING}
+PW{T} CL ::= {{&id 1, &T SEQUENCE {q T, r OCTET STRING}}}
+pw{T} CL ::= {&id 1, &T SEQUENCE {q T, r OCTET STRING}}
+Q{U} CL ::= {PW{U}}
+PC{T} CL ::= {{&id 1, &T SEQUENCE { -- x [1]
+	q /* c, { */ T, -- y
+	r OCTET STRING}}}
+po{T} CL ::= {&id 1, &T SEQUENCE {q -- c -- T, r OCTET STRING}}
+PS{T} CL ::= {{&id 1, &T SEQUENCE {z IA5String DEFAULT "q T {", q T}}}
+PG{T} CL ::= {{&id 1, &T SEQUENCE {..., [[ 2: q T, s NULL ]]}}}
+PL{T} ::= SEQUENCE {..., [[ 2: q T, s NULL ]]}
+A ::= SEQUENCE OF BB
+PO{T} CL ::= {{&id 1, &T SEQUENCE OF [3] T}}
+BB ::= NULL
+
+END
+
+ModuleSetDummyTagsImplicit { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2870 2 }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+IMPORTS CL FROM ModuleSetDummyTagsTemplate;
+
+Pi{T} CL ::= {{&id 1, &T SEQUENCE {q [0] T, r [1] OCTET STRING}}}
+Pj{T} CL ::= {{&id 1, &T SEQUENCE {q [0] -- c -- T, r [1] OCTET STRING}}}
+
+END

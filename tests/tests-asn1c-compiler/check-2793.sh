@@ -62,7 +62,6 @@ accepted() {
 
 set='{ {ID 1 TY INTEGER} | {ID 2 TY BOOLEAN}, ... }'
 member='a CL.&T({S}{@id}) DEFAULT INTEGER : 5'
-limit='a limit of asn1c, not an error of the module'
 
 # X.682 10.6 a: a closed set which gives no type with this value
 refused '{ {ID 2 TY BOOLEAN} }' \
@@ -76,14 +75,12 @@ accepted '{ {ID 1 TY INTEGER (10..20)}, ... }' \
 	"T ::= SEQUENCE { id CL.&id({S}), $member }"
 
 # the identifier out of the type which holds the open type
-refused "$set" \
-	"T ::= SET { id CL.&id({S}), in SEQUENCE { $member } }" "$limit"
-refused "$set" \
-	"T ::= SEQUENCE { id CL.&id({S}), in CHOICE { x SEQUENCE { $member } } }" \
-	"$limit"
-refused "$set" \
-	"T ::= SEQUENCE { id CL.&id({S}), in SEQUENCE OF SEQUENCE { $member } }" \
-	"$limit"
+accepted "$set" \
+	"T ::= SET { id CL.&id({S}), in SEQUENCE { $member } }"
+accepted "$set" \
+	"T ::= SEQUENCE { id CL.&id({S}), in CHOICE { x SEQUENCE { $member } } }"
+accepted "$set" \
+	"T ::= SEQUENCE { id CL.&id({S}), in SEQUENCE OF SEQUENCE { $member } }"
 accepted "$set" \
 	"T ::= SEQUENCE { id CL.&id({S}), m SEQUENCE { in SEQUENCE { $member } } }"
 accepted "$set" "T ::= SET { id CL.&id({S}), $member }"

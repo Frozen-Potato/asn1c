@@ -500,6 +500,13 @@ SEQUENCE_encoded_member(const asn_TYPE_member_t *elm, const void *memb_ptr,
 	return *copy;
 }
 
+const void *
+SEQUENCE_outer_member(const asn_TYPE_member_t *elm, const void *memb_ptr,
+					  const void *sptr) {
+	void *copy;
+	return SEQUENCE_encoded_member(elm, memb_ptr, sptr, &copy);
+}
+
 /*
  * A [[ ]] group whose components are all OPTIONAL or DEFAULT is the same
  * abstract value when absent and when each component is absent or equal to

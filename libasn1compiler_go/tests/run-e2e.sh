@@ -2216,6 +2216,147 @@ run_flat_names() {
     ) || { echo "run-e2e: 797-flat-names: go test failed" >&2; return 1; }
 }
 
+# Rows 1072, 1073, 1077 and 1079: a type written as an actual parameter keeps its
+# module's defaults, and a value name means what it does where it is written.
+run_where_written() {
+    echo "== run-e2e: 2866-where-written =="
+    work="$tmp/wherewritten"
+    for n in 2866 2867 2868 2870; do
+        mkdir -p "$work/c$n" "$work/$n"
+        (
+            cd "$here/../../tests/tests-asn1c-compiler" || exit 1
+            env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+            "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+                -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+                -pdu=auto -D "$work/c$n" -Fgo="$work/$n/go" "$n"-*.asn1
+        ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: $n: asn1c failed" >&2; return 1; }
+        (
+            cd "$work/c$n" || exit 1
+            # shellcheck disable=SC2046
+            ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION -DASN_DISABLE_OER_SUPPORT -I. -o "$work/converter$n$exe" \
+                $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
+        ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: $n: converter build failed" >&2; return 1; }
+    done
+    for n in 2866 2867 2868 2870; do
+        cp "$here"/e2e/"$n"_*_test.go "$work/$n/go/"
+        (
+            cd "$work/$n/go" || exit 1
+            export ASN1CGO_C_CONVERTER="$(nat "$work/converter$n$exe")" || exit 1
+            export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+            go vet ./... || exit 1
+            go test -count=1 ./... || exit 1
+            if [ "$asan" = 1 ]; then
+                go_test_asan .
+            fi
+        ) || { echo "run-e2e: 2866-where-written: $n: go test failed" >&2; return 1; }
+    done
+}
+
+# Row 1069: EXTENSIBILITY IMPLIED gives a [[ ]] group no extension marker.
+run_implied_groups() {
+    echo "== run-e2e: 2853-implied-groups =="
+    work="$tmp/impliedgroups"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+            -pdu=auto -D "$work/c" -Fgo="$work/go" 2853-implied-groups.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2853-implied-groups: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2853_implied_groups_test.go" "$work/go/"
+    (
+        cd "$work/go" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 2853-implied-groups: go test failed" >&2; return 1; }
+}
+
+# Row 1049: DEFAULT of an open type whose relation refers out of its type.
+run_open_default_out() {
+    echo "== run-e2e: 2854-open-default-out =="
+    work="$tmp/opendefaultout"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+            -gen-JER -pdu=auto -D "$work/c" -Fgo="$work/go" 2854-open-default-out.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2854-open-default-out: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2854_open_default_out_test.go" "$work/go/"
+    (
+        cd "$work/c" || exit 1
+        # shellcheck disable=SC2046
+        ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION -DASN_DISABLE_OER_SUPPORT -DASN_ENABLE_JER_SUPPORT -I. -o "$work/converter$exe" \
+            $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
+    ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: 2854-open-default-out: converter build failed" >&2; return 1; }
+    (
+        cd "$work/go" || exit 1
+        export ASN1CGO_C_CONVERTER="$(nat "$work/converter$exe")" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 2854-open-default-out: go test failed" >&2; return 1; }
+}
+
+# Row 1055: -fopen-type-unknown and a link to an extensible object set: a
+# value of an unlisted type is the Unknown alternative in Go and goes back.
+run_linked_unlisted() {
+    echo "== run-e2e: 1055-linked-unlisted =="
+    work="$tmp/linkedunlisted"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -fopen-type-unknown -pdu=auto -D "$work/c" -Fgo="$work/go" \
+            1055-linked-unlisted.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 1055-linked-unlisted: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/1055_linked_unlisted_test.go" "$work/go/"
+    (
+        cd "$work/go" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 1055-linked-unlisted: go test failed" >&2; return 1; }
+}
+
+run_linked_two_tables() {
+    echo "== run-e2e: 1076-linked-two-tables =="
+    work="$tmp/linkedtwotables"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-JER \
+            -pdu=auto -D "$work/c" -Fgo="$work/go" \
+            1076-linked-two-tables.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 1076-linked-two-tables: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/1076_linked_two_tables_test.go" "$work/go/"
+    (
+        cd "$work/go" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 1076-linked-two-tables: go test failed" >&2; return 1; }
+}
+
 # Row 1044: types and table constraints through link fields (X.681 13.4).
 run_link_fields() {
     echo "== run-e2e: 2823-link-field-types =="
@@ -2589,8 +2730,13 @@ run_xsize
 run_dopen
 run_no_compound
 run_flat_names
+run_implied_groups
+run_open_default_out
+run_linked_unlisted
+run_linked_two_tables
 run_open_default
 run_link_fields
+run_where_written
 run_absent_open
 run_open_instance
 run_further_set

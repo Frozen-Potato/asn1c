@@ -489,6 +489,62 @@ CHOICE__write_tags(struct choice_tag *frame, size_t length,
 	return length - payload;
 }
 
+static asn_enc_rval_t CHOICE__encode_der(const asn_TYPE_descriptor_t *td,
+	const void *sptr, int tag_mode, ber_tlv_tag_t tag,
+	asn_app_consume_bytes_f *cb, void *app_key, struct choice_tag *outer);
+
+/*
+ * Encode the alternative elm of td, found at memb_ptr.
+ */
+static SEQUENCE_OUTER_TAIL asn_enc_rval_t
+CHOICE__der_alternative(const asn_TYPE_descriptor_t *td, const void *sptr,
+                        const asn_TYPE_member_t *elm, const void *memb_ptr,
+                        asn_app_consume_bytes_f *cb, void *app_key,
+                        struct choice_tag *outer) {
+	asn_enc_rval_t erval = {0,0,0};
+	ssize_t headers = 0;
+
+	if(elm->type->op->der_encoder == CHOICE_encode_der)
+		return CHOICE__encode_der(elm->type, memb_ptr, elm->tag_mode,
+		                          elm->tag, cb, app_key, outer);
+
+	if(outer) {
+		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
+			elm->tag_mode, elm->tag, 0, 0);
+		if(erval.encoded < 0) return erval;
+		headers = CHOICE__write_tags(outer, erval.encoded, cb, app_key);
+		if(headers < 0) ASN__ENCODE_FAILED;
+	}
+	if(cb || !outer) {
+		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
+			elm->tag_mode, elm->tag, cb, app_key);
+		if(erval.encoded < 0) return erval;
+	}
+	erval.encoded += headers;
+	return erval;
+}
+
+/*
+ * The alternative may be typed by a component outside the CHOICE: encode
+ * what SEQUENCE_outer_member() gives for it.
+ */
+static SEQUENCE_OUTER_FN asn_enc_rval_t
+CHOICE__der_outer(const asn_TYPE_descriptor_t *td, const void *sptr,
+                  const asn_TYPE_member_t *elm, const void *memb_ptr,
+                  asn_app_consume_bytes_f *cb, void *app_key,
+                  struct choice_tag *outer) {
+	const void *memb = SEQUENCE_outer_member(elm, memb_ptr, sptr);
+	asn_enc_rval_t erval;
+	if(!memb) ASN__ENCODE_FAILED;
+	erval = CHOICE__der_alternative(td, sptr, elm, memb, cb, app_key, outer);
+	if(memb != memb_ptr) {
+		SEQUENCE_OUTER_FREE(memb);
+		/* a failure may point into the temporary copy */
+		if(erval.encoded < 0) ASN__ENCODE_FAILED;
+	}
+	return erval;
+}
+
 static asn_enc_rval_t
 CHOICE__encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
                    int tag_mode, ber_tlv_tag_t tag, asn_app_consume_bytes_f *cb,
@@ -498,7 +554,6 @@ CHOICE__encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 	asn_enc_rval_t erval = {0,0,0};
 	const void *memb_ptr;
 	struct choice_tag current;
-	ssize_t headers = 0;
 	unsigned present;
 
 	if(!sptr) ASN__ENCODE_FAILED;
@@ -547,24 +602,11 @@ CHOICE__encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 		outer = &current;
 	}
 
-	if(elm->type->op->der_encoder == CHOICE_encode_der)
-		return CHOICE__encode_der(elm->type, memb_ptr, elm->tag_mode,
-		                          elm->tag, cb, app_key, outer);
-
-	if(outer) {
-		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
-			elm->tag_mode, elm->tag, 0, 0);
-		if(erval.encoded < 0) return erval;
-		headers = CHOICE__write_tags(outer, erval.encoded, cb, app_key);
-		if(headers < 0) ASN__ENCODE_FAILED;
-	}
-	if(cb || !outer) {
-		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
-			elm->tag_mode, elm->tag, cb, app_key);
-		if(erval.encoded < 0) return erval;
-	}
-	erval.encoded += headers;
-	return erval;
+	if(SEQUENCE_OUTER(elm))
+		return CHOICE__der_outer(td, sptr, elm, memb_ptr, cb, app_key,
+			outer);
+	return CHOICE__der_alternative(td, sptr, elm, memb_ptr, cb, app_key,
+		outer);
 
 empty:
 	/* An absent optional alternative contributes only its enclosing tags. */
@@ -1002,8 +1044,16 @@ CHOICE_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 				ASN__TEXT_INDENT(1, ilevel - 1);
 			ASN__ENCODED_OK(er);
 		}
-		tmper = xer_encode_element(td, sptr, elm->name, elm->type, memb_ptr,
-				ilevel + 1, flags, cb, app_key);
+		{
+			const void *memb =
+			    SEQUENCE_OUTER_MEMBER(elm, memb_ptr, sptr);
+			int copied = memb != memb_ptr;
+			if(!memb) ASN__ENCODE_FAILED;
+			tmper = xer_encode_element(td, sptr, elm->name, elm->type,
+					memb, ilevel + 1, flags, cb, app_key);
+			if(copied) SEQUENCE_OUTER_FREE(memb);
+			if(tmper.encoded == -1 && copied) ASN__ENCODE_FAILED;
+		}
 		if(tmper.encoded == -1) return tmper;
 		er.encoded += tmper.encoded;
 	}
@@ -1290,17 +1340,31 @@ CHOICE_encode_uper(const asn_TYPE_descriptor_t *td,
         if(per_put_few_bits(po, present_enc, ct->range_bits))
             ASN__ENCODE_FAILED;
 
-        return elm->type->op->uper_encoder(
-            elm->type, elm->encoding_constraints.per_constraints, memb_ptr, po);
+        const void *memb =
+            SEQUENCE_OUTER_MEMBER(elm, memb_ptr, sptr);
+        int copied = memb != memb_ptr;
+        asn_enc_rval_t er;
+        if(!memb) ASN__ENCODE_FAILED;
+        er = elm->type->op->uper_encoder(
+            elm->type, elm->encoding_constraints.per_constraints, memb, po);
+        if(copied) SEQUENCE_OUTER_FREE(memb);
+        if(er.encoded == -1 && copied) ASN__ENCODE_FAILED;
+        return er;
     } else {
         asn_enc_rval_t rval = {0,0,0};
         if(specs->ext_start == -1) ASN__ENCODE_FAILED;
         if(uper_put_nsnnwn(po, present_enc - specs->ext_start))
             ASN__ENCODE_FAILED;
-        if(uper_open_type_put(elm->type,
-                              elm->encoding_constraints.per_constraints,
-                              memb_ptr, po))
-            ASN__ENCODE_FAILED;
+        {
+            const void *memb =
+                SEQUENCE_OUTER_MEMBER(elm, memb_ptr, sptr);
+            int ret = memb ? uper_open_type_put(elm->type,
+                                 elm->encoding_constraints.per_constraints,
+                                 memb, po)
+                           : -1;
+            if(memb != memb_ptr) SEQUENCE_OUTER_FREE(memb);
+            if(ret) ASN__ENCODE_FAILED;
+        }
         rval.encoded = 0;
         ASN__ENCODED_OK(rval);
     }
@@ -1534,8 +1598,17 @@ CHOICE_encode_aper(const asn_TYPE_descriptor_t *td,
 				ASN__ENCODE_FAILED;
 		}
 
-		return elm->type->op->aper_encoder(elm->type, elm->encoding_constraints.per_constraints,
-		                                   memb_ptr, po);
+		const void *memb =
+		    SEQUENCE_OUTER_MEMBER(elm, memb_ptr, sptr);
+		int copied = memb != memb_ptr;
+		asn_enc_rval_t er;
+		if(!memb) ASN__ENCODE_FAILED;
+		er = elm->type->op->aper_encoder(elm->type,
+		                                 elm->encoding_constraints.per_constraints,
+		                                 memb, po);
+		if(copied) SEQUENCE_OUTER_FREE(memb);
+		if(er.encoded == -1 && copied) ASN__ENCODE_FAILED;
+		return er;
 	} else {
 		asn_enc_rval_t rval = {0,0,0};
 		if(specs->ext_start == -1)
@@ -1544,9 +1617,16 @@ CHOICE_encode_aper(const asn_TYPE_descriptor_t *td,
 		
 		if(aper_put_nsnnwn_ext(po, present_enc - specs->ext_start))
 			ASN__ENCODE_FAILED;
-		if(aper_open_type_put(elm->type, elm->encoding_constraints.per_constraints,
-		                      memb_ptr, po))
-			ASN__ENCODE_FAILED;
+		{
+			const void *memb =
+			    SEQUENCE_OUTER_MEMBER(elm, memb_ptr, sptr);
+			int ret = memb ? aper_open_type_put(elm->type,
+			                     elm->encoding_constraints.per_constraints,
+			                     memb, po)
+			               : -1;
+			if(memb != memb_ptr) SEQUENCE_OUTER_FREE(memb);
+			if(ret) ASN__ENCODE_FAILED;
+		}
 		rval.encoded = 0;
 		ASN__ENCODED_OK(rval);
 	}

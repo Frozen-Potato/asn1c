@@ -29,6 +29,10 @@ typedef struct asn1p_ioc_row_s {
 		} *links;
 		int key;	/* A UNIQUE field whose values repeat, each in
 				 * several rows of a table with link fields */
+		/* Behind a link: of an extensible set, so a value of another
+		 * type may occur (X.681 12.5), and the linked class's UNIQUE
+		 * field */
+		int open, link_unique;
 	} *column;
 	size_t columns;
 	int open;	/* A row of an extensible linked set (X.681 12.5) */

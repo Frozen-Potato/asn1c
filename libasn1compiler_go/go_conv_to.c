@@ -1765,6 +1765,17 @@ ioc_case_label(const conv_ioc_row *r, int i, int pk) {
               : go_cfmt("%s", asn1p_c_literal((asn1c_integer_t)r->id));
 }
 
+/* Whether the id of row i takes the Unknown alternative too */
+static int
+ioc_id_unlisted(const conv_ioc_row **rows, int nrows, int i, int pk) {
+    for(int j = 0; j < nrows; j++)
+        if(rows[j]->unlisted
+           && (pk ? strcmp(rows[j]->id_pred, rows[i]->id_pred) == 0
+                  : rows[j]->id == rows[i]->id))
+            return 1;
+    return 0;
+}
+
 /*
  * The case of row i of the switch which gives the alternative (want_pr) of an
  * id. Rows may share the value of an &id which is not UNIQUE: their one case
@@ -1773,7 +1784,7 @@ ioc_case_label(const conv_ioc_row *r, int i, int pk) {
  */
 char *
 go_conv_ioc_want_pr_case(const conv_ioc_row **rows, int nrows, int i, int pk,
-                         const char *prbase) {
+                         const char *prbase, int has_unknown) {
     char *test, *s, *lb;
     int alts = 0;
     /* a second label of one value does not compile; the row numbers of a
@@ -1797,6 +1808,13 @@ go_conv_ioc_want_pr_case(const conv_ioc_row **rows, int nrows, int i, int pk,
             test = go_ca(test, _cf);
             free(_cf);
         }
+        alts++;
+    }
+    if(has_unknown && ioc_id_unlisted(rows, nrows, i, pk)) {
+        char *_cf = go_cfmt(" || in->value.present == (int32_t)%s_PR_unknown",
+                            prbase);
+        test = go_ca(test, _cf);
+        free(_cf);
         alts++;
     }
     lb = ioc_case_label(rows[i], i, pk);
@@ -2015,12 +2033,22 @@ ioc_node_to_body(void *t) {
             s = go_ca(s, "        int id_known = 1;\n");
         s = go_ca(s, rowsel);
         s = go_ca(s, idsw);
-        for(int i = 0; i < nrows; i++) {
-            int dupid = 0;
-            for(int j = 0; j < i && !pk; j++)
-                if(rows[j]->id == rows[i]->id) { dupid = 1; break; }
-            if(dupid) continue;
-            { char *lb = ioc_case_label(rows[i], i, pk); char *_cf = go_cfmt("        case %s:\n", lb); s = go_ca(s, _cf); free(_cf); free(lb); }
+        /* first the ids which take the Unknown alternative too */
+        for(int unl = unk_pm != NULL; unl >= 0; unl--) {
+            int any = 0;
+            for(int i = 0; i < nrows; i++) {
+                int dupid = 0;
+                for(int j = 0; j < i && !pk; j++)
+                    if(rows[j]->id == rows[i]->id) { dupid = 1; break; }
+                if(dupid
+                   || (unk_pm && ioc_id_unlisted(rows, nrows, i, pk) != unl))
+                    continue;
+                any = 1;
+                { char *lb = ioc_case_label(rows[i], i, pk); char *_cf = go_cfmt("        case %s:\n", lb); s = go_ca(s, _cf); free(_cf); free(lb); }
+            }
+            if(unl && any)
+                s = go_ca(s, "            id_known = 0;   /* or Unknown */\n"
+                             "            break;\n");
         }
         { char *_cf = go_cfmt("            break;\n        default:\n"); s = go_ca(s, _cf); free(_cf); }
         if(unk_pm) {
@@ -2138,7 +2166,8 @@ ioc_node_to_body(void *t) {
         s = go_ca(s, rowsel);
         s = go_ca(s, idsw);
         for(int i = 0; i < nrows; i++) {
-            char *c = go_conv_ioc_want_pr_case(rows, nrows, i, pk, prbase);
+            char *c = go_conv_ioc_want_pr_case(rows, nrows, i, pk, prbase,
+                                               unk_pm != NULL);
             s = go_ca(s, c);
             free(c);
         }

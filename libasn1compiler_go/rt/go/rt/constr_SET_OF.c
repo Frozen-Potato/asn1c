@@ -410,7 +410,11 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
         const void *memb_ptr = list->array[edx];
         struct _el_buffer *encoding_el = &encoded_els[edx];
         asn_enc_rval_t erval = {0,0,0};
+        const void *item = memb_ptr;
 
+        if(!memb_ptr) break;
+        /* an element's member may be typed by a component outside it */
+        memb_ptr = SEQUENCE_OUTER_MEMBER(elm, item, list);
         if(!memb_ptr) break;
         /*
 		 * Encode the member into the prepared space.
@@ -456,6 +460,7 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
             assert(!"Unreachable");
             break;
         }
+        if(memb_ptr != item) SEQUENCE_OUTER_FREE(memb_ptr);
         if(erval.encoded < 0) break;
 	}
 
@@ -535,8 +540,16 @@ SET_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 
         if(!memb_ptr) ASN__ENCODE_FAILED;
 
-        erval = elm->type->op->der_encoder(elm->type, memb_ptr, elm->tag_mode,
-                                           elm->tag, 0, 0);
+        {
+            const void *memb =
+                SEQUENCE_OUTER_MEMBER(elm, memb_ptr, list);
+            int copied = memb != memb_ptr;
+            if(!memb) ASN__ENCODE_FAILED;
+            erval = elm->type->op->der_encoder(elm->type, memb, elm->tag_mode,
+                                               elm->tag, 0, 0);
+            if(copied) SEQUENCE_OUTER_FREE(memb);
+            if(erval.encoded == -1 && copied) ASN__ENCODE_FAILED;
+        }
         if(erval.encoded == -1) return erval;
         computed_size += erval.encoded;
 	}
@@ -848,8 +861,18 @@ SET_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 	for(i = 0; i < list->count; i++) {
 		asn_enc_rval_t tmper = {0,0,0};
 
-		void *memb_ptr = list->array[i];
-		if(!memb_ptr) continue;
+		const void *item = list->array[i];
+		const void *memb_ptr;
+		int copied;
+		if(!item) continue;
+		memb_ptr = SEQUENCE_OUTER_MEMBER(elm, item, list);
+		copied = memb_ptr != item;
+		if(!memb_ptr) {
+			er.encoded = -1;
+			er.failed_type = td;
+			er.structure_ptr = sptr;
+			goto done;
+		}
 
 		if(encs) {
 			memset(&encs[encs_count], 0, sizeof(encs[0]));
@@ -868,8 +891,14 @@ SET_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 					ilevel + (specs->as_XMLValueList != 2),
 					flags, cb, app_key);
 		}
+		if(copied) SEQUENCE_OUTER_FREE(memb_ptr);
 		if(tmper.encoded == -1) {
 			er = tmper;
+			if(copied) {
+				/* it may point into the temporary copy */
+				er.failed_type = td;
+				er.structure_ptr = sptr;
+			}
 			goto done;
 		}
 		er.encoded += tmper.encoded;

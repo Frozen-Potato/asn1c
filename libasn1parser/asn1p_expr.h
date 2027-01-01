@@ -418,6 +418,9 @@ typedef struct asn1p_expr_s {
 					* whose DEFAULT callbacks are made */
 	  , TM_OPEN_DEFAULT_ONE = (1<<26) /* Set by asn1c: ... and one
 					* alternative only permits the DEFAULT */
+	  , TM_NAMES_HOME = (1<<27) /* Set by asn1fix: a copy of a type
+				    * written in (module), whose value names
+				    * are searched there */
 	} _mark;
 
 	/*

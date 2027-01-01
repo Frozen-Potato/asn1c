@@ -127,6 +127,8 @@ asn1p_ioc_row_clone(asn1p_ioc_row_t *src) {
 		}
 		row->column[i].new_ref = 1;
 		row->column[i].given = src->column[i].given;
+		row->column[i].open = src->column[i].open;
+		row->column[i].link_unique = src->column[i].link_unique;
 		if(src->column[i].setting)
 			row->column[i].setting = strdup(src->column[i].setting);
 	}

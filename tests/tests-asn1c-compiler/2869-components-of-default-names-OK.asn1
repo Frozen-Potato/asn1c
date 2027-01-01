@@ -1,0 +1,26 @@
+-- OK: Everything is fine
+
+-- isPrintable: a DEFAULT of a component copied by COMPONENTS OF keeps naming
+-- the value of the module it is written in, also in the -E -F output.
+
+ModuleCopiedDefaultNames { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2869 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS A FROM ModuleCopiedDefaultHome;
+
+id OBJECT IDENTIFIER ::= {1 2 5}
+
+T ::= SEQUENCE {COMPONENTS OF A}
+
+END
+
+ModuleCopiedDefaultHome { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2869 1 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+id OBJECT IDENTIFIER ::= {1 2 3}
+
+A ::= SEQUENCE {a OBJECT IDENTIFIER DEFAULT id}
+
+END

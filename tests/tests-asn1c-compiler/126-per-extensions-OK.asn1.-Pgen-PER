@@ -220,8 +220,8 @@ typedef enum PDU_2_PR {
 	PDU_2_PR_NOTHING,	/* No components present */
 	PDU_2_PR_main,
 	/* Extensions may appear below */
-	PDU_2_PR_ext1,
-	PDU_2_PR_ext0
+	PDU_2_PR_ext0,
+	PDU_2_PR_ext1
 } PDU_2_PR;
 
 /*** <<< TYPE-DECLS [PDU-2] >>> ***/
@@ -234,8 +234,8 @@ typedef struct PDU_2 {
 		 * This type is extensible,
 		 * possible extensions are below.
 		 */
-		asn_int_t	 ext1;
 		asn_int_t	 ext0;
+		asn_int_t	 ext1;
 	} choice;
 	
 	/* Context for parsing across buffer boundaries */
@@ -269,15 +269,6 @@ asn_TYPE_member_t asn_MBR_PDU_2_1[] = {
 		0, 0, /* No default value */
 		.name = "main"
 		},
-	{ ATF_NOFLAGS, 0, offsetof(struct PDU_2, choice.ext1),
-		.tag = (ASN_TAG_CLASS_CONTEXT | (1 << 2)),
-		.tag_mode = -1,	/* IMPLICIT tag at current level */
-		.type = &asn_DEF_NativeInteger,
-		.type_selector = 0,
-		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
-		0, 0, /* No default value */
-		.name = "ext1"
-		},
 	{ ATF_NOFLAGS, 0, offsetof(struct PDU_2, choice.ext0),
 		.tag = (ASN_TAG_CLASS_CONTEXT | (0 << 2)),
 		.tag_mode = -1,	/* IMPLICIT tag at current level */
@@ -287,12 +278,19 @@ asn_TYPE_member_t asn_MBR_PDU_2_1[] = {
 		0, 0, /* No default value */
 		.name = "ext0"
 		},
+	{ ATF_NOFLAGS, 0, offsetof(struct PDU_2, choice.ext1),
+		.tag = (ASN_TAG_CLASS_CONTEXT | (1 << 2)),
+		.tag_mode = -1,	/* IMPLICIT tag at current level */
+		.type = &asn_DEF_NativeInteger,
+		.type_selector = 0,
+		{ .oer_constraints = 0, .per_constraints = 0, .general_constraints = 0, .jer_constraints = 0 },
+		0, 0, /* No default value */
+		.name = "ext1"
+		},
 };
-static const unsigned asn_MAP_PDU_2_to_canonical_1[] = { 0, 2, 1 };
-static const unsigned asn_MAP_PDU_2_from_canonical_1[] = { 0, 2, 1 };
 static const asn_TYPE_tag2member_t asn_MAP_PDU_2_tag2el_1[] = {
-    { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 2, 0, 0 }, /* ext0 */
-    { (ASN_TAG_CLASS_CONTEXT | (1 << 2)), 1, 0, 0 }, /* ext1 */
+    { (ASN_TAG_CLASS_CONTEXT | (0 << 2)), 1, 0, 0 }, /* ext0 */
+    { (ASN_TAG_CLASS_CONTEXT | (1 << 2)), 2, 0, 0 }, /* ext1 */
     { (ASN_TAG_CLASS_CONTEXT | (3 << 2)), 0, 0, 0 } /* main */
 };
 asn_CHOICE_specifics_t asn_SPC_PDU_2_specs_1 = {
@@ -302,8 +300,7 @@ asn_CHOICE_specifics_t asn_SPC_PDU_2_specs_1 = {
 	sizeof(((struct PDU_2 *)0)->present),
 	.tag2el = asn_MAP_PDU_2_tag2el_1,
 	.tag2el_count = 3,	/* Count of tags in the map */
-	.to_canonical_order = asn_MAP_PDU_2_to_canonical_1,
-	.from_canonical_order = asn_MAP_PDU_2_from_canonical_1,
+	0, 0,
 	.first_extension = 1	/* Extensions start */
 };
 asn_TYPE_descriptor_t asn_DEF_PDU_2 = {

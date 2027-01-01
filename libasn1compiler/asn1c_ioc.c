@@ -661,23 +661,38 @@ struct path_use {
 };
 
 /* Collect the names of `e` and of the types in it whose table is `set` */
+/* Whether the component relation constraint `ct` of `e` is of the set */
+static int
+constraint_uses_set(arg_t *arg, asn1p_expr_t *e, const asn1p_constraint_t *ct,
+                    const asn1p_expr_t *set) {
+    const asn1p_ref_t *ref =
+        ct ? asn1c_get_information_object_set_reference_from_constraint(arg, ct)
+           : NULL;
+    return ref
+           && WITH_MODULE_NAMESPACE(
+                  e->module, expr_ns,
+                  asn1f_lookup_symbol_ex(arg->asn, expr_ns, e, ref)) == set;
+}
+
 static void
 path_use_of(arg_t *arg, asn1p_expr_t *e, const asn1p_expr_t *set,
             struct path_use *use) {
     asn1p_expr_t *m;
-    const asn1p_ref_t *ref;
-    size_t i;
+    const asn1c_tables_t *further;
+    size_t i, k;
+    int uses;
 
     TQ_FOR(m, &(e->members), next)
         path_use_of(arg, m, set, use);
     if(!is_path_ref(e)) return;
-    ref = asn1c_get_information_object_set_reference_from_constraint(
-        arg, asn1p_get_component_relation_constraint(e->constraints));
-    if(!ref
-       || WITH_MODULE_NAMESPACE(
-              e->module, expr_ns,
-              asn1f_lookup_symbol_ex(arg->asn, expr_ns, e, ref)) != set)
-        return;
+    uses = constraint_uses_set(
+        arg, e, asn1p_get_component_relation_constraint(e->constraints), set);
+    /* a further table constraint of the component (X.682 10.21) */
+    further = asn1c_further_tables(e);
+    for(k = 0; !uses && further && k < further->count; k++)
+        uses = further->item[k].set == set
+               || constraint_uses_set(arg, e, further->item[k].relation, set);
+    if(!uses) return;
     for(i = 0; i < use->count; i++)
         if(!strcmp(use->name[i], e->reference->components[1].name)) return;
     if(use->count == PATH_NAMES) return;

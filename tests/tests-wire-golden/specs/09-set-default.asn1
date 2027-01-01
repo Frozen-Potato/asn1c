@@ -83,8 +83,8 @@ BEGIN
 		b	[1] BOOLEAN,
 		a	[0] INTEGER (0..255),
 		...,
-		c	[5] BOOLEAN OPTIONAL,
-		d	[4] INTEGER (0..255) OPTIONAL
+		c	[4] BOOLEAN OPTIONAL,
+		d	[5] INTEGER (0..255) OPTIONAL
 	}
 
 END

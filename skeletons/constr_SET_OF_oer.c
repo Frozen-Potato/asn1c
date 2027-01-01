@@ -304,10 +304,17 @@ SET_OF__encode_oer(const asn_TYPE_descriptor_t *td, const void *sptr,
         for(n = 0; n < list->count; n++) {
             void *memb_ptr = list->array[n];
             asn_enc_rval_t er = {0,0,0};
+            const void *memb;
+            int copied;
             if(!elm->type->op->oer_encoder) ASN__ENCODE_FAILED;
+            memb = SEQUENCE_OUTER_MEMBER(elm, memb_ptr, list);
+            copied = memb != memb_ptr;
+            if(!memb) ASN__ENCODE_FAILED;
             er = elm->type->op->oer_encoder(
-                elm->type, elm->encoding_constraints.oer_constraints, memb_ptr,
+                elm->type, elm->encoding_constraints.oer_constraints, memb,
                 cb, app_key);
+            if(copied) SEQUENCE_OUTER_FREE(memb);
+            if(er.encoded < 0 && copied) ASN__ENCODE_FAILED;
             if(er.encoded < 0) {
                 return er;
             } else {

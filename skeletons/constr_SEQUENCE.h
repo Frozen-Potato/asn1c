@@ -270,6 +270,29 @@ const void *SEQUENCE_encoded_member(const asn_TYPE_member_t *elm,
 #define	SEQUENCE_FILL_OPEN(td, st) \
 	(SEQUENCE_OPEN_DEFAULTS(td) && SEQUENCE_fill_open_defaults(td, st))
 
+/*
+ * SEQUENCE_encoded_member() for the other holders: memb_ptr itself, or a copy
+ * (NULL on failure) to be released with SEQUENCE_OUTER_FREE(). No local whose
+ * address is taken: lists call this for every element.
+ */
+const void *SEQUENCE_outer_member(const asn_TYPE_member_t *elm,
+								  const void *memb_ptr, const void *sptr);
+#ifdef	__GNUC__	/* only speed: such members are rare */
+#define	SEQUENCE_OUTER(elm) \
+	__builtin_expect(!!((elm)->flags & (ATF_OUTER_REF | ATF_GROUP_OUTER)), 0)
+#define	SEQUENCE_OUTER_FN	__attribute__((noinline))	/* its stack, too */
+#define	SEQUENCE_OUTER_TAIL	__inline__ __attribute__((always_inline))
+#else
+#define	SEQUENCE_OUTER(elm) ((elm)->flags & (ATF_OUTER_REF | ATF_GROUP_OUTER))
+#define	SEQUENCE_OUTER_FN
+#define	SEQUENCE_OUTER_TAIL
+#endif
+#define	SEQUENCE_OUTER_MEMBER(elm, memb_ptr, sptr)                    \
+	(SEQUENCE_OUTER(elm)                                          \
+		 ? SEQUENCE_outer_member(elm, memb_ptr, sptr)         \
+		 : (const void *)(memb_ptr))
+#define	SEQUENCE_OUTER_FREE(memb) FREEMEM((void *)(uintptr_t)(memb))
+
 /* SEQUENCE_encoded_member(), which only such a member can need */
 #define	SEQUENCE_ENCODED(elm, memb_ptr, sptr, copy)                   \
 	(((elm)->flags & (ATF_OUTER_REF | ATF_GROUP_OUTER))           \

@@ -30,4 +30,15 @@ int asn1f_warn_object_set_type(arg_t *arg);
 int asn1f_check_table_type(arg_t *arg);
 int asn1f_check_table_set(arg_t *arg);
 
+/* An actual put into the text of a body is named where that reads otherwise */
+char *asn1f_hide_actual(arg_t *arg, const char *text, asn1p_module_t *writer,
+		const asn1p_module_t *reader, int tagged);
+void asn1f_unmark_dummies(asn1p_expr_t *expr);
+char *asn1f_shown_name(const char *name);
+int asn1f_unhide_actuals(arg_t *arg, asn1p_expr_t *expr, asn1p_module_t *body);
+
+/* The actual parameters keep the module defaults of where they are written */
+void asn1f_keep_actual_defaults(arg_t *arg, asn1p_expr_t *pspecs,
+		const asn1p_module_t *tmpl);
+
 #endif	/* ASN1FIX_OBJFIELD_H */

@@ -141,6 +141,7 @@ static struct {
 static int q_head, q_count;
 static int prev_tok, prev_prev;	/* the tokens returned before this one */
 static int from_queue;		/* the current token came from the queue */
+static int pset_unread;		/* ... and may still begin an assignment */
 static int objset_open;		/* inside a rewritten "(CONSTRAINED BY {...}" */
 static int pop_opaque;		/* pop opaque state after empty "{}" value */
 static int pset_depth;		/* braces open in a rewritten parameterized set */
@@ -164,7 +165,7 @@ asn1p_lex_wrap_reset(void) {
 	asn1p_lexer_hack_reset();
 	q_head = q_count = 0;
 	prev_tok = prev_prev = objset_open = pop_opaque = 0;
-	pset_depth = pset_first = 0;
+	pset_depth = pset_first = pset_unread = 0;
 	mod_enc_ref = ENC_TAG;
 	lexer_line = 0;
 	peeked_name[0] = '\0';
@@ -765,6 +766,8 @@ fail:
 			lexer_line = asn1p_lineno;
 			asn1p_lineno = line0;
 		}
+		/* "SEQUENCE OF T PS{...}": only PS was read behind T */
+		pset_unread = n == 1 && is_refname(tk[0]);
 		asn1p_lval = *lv0;
 		return t0;
 	}
@@ -1788,9 +1791,11 @@ again:
 		t = table_object_set();
 	} else if(t == ')') {
 		objset_open = 0;
-	} else if(!from_queue && is_refname(t) && prev_tok != TOK_PPEQ
+	} else if((!from_queue || pset_unread) && is_refname(t)
+		  && prev_tok != TOK_PPEQ
 		  && prev_tok != TOK_ENCODING_CONTROL && !pset_depth) {
 		YYSTYPE lv0 = asn1p_lval;
+		pset_unread = 0;
 		t = pset_assignment(t, &lv0);
 	} else if(t == TOK_opaque && pset_depth) {
 		if(pset_first) {

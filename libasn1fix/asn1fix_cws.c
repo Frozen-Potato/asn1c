@@ -57,6 +57,7 @@ static asn1p_expr_t *_asn1f_find_pset(arg_t *arg, asn1p_module_t *from, const ch
 static void _asn1f_pset_body(const asn1p_expr_t *pset, const char **btxt, size_t *blen);
 static char *_asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                                      asn1p_module_t *pmod, char **actual,
+                                     asn1p_module_t *writer,
                                      const char *body, size_t blen,
                                      int qualify);
 static int _asn1f_pset_param_raw(arg_t *arg, asn1p_module_t *pmod,
@@ -319,6 +320,15 @@ _asn1f_default_id_cells(arg_t *arg, struct asn1p_ioc_row_s *row,
  */
 static int _asn1f_cell_type_constraints(arg_t *arg, asn1p_expr_t *expr);
 
+static void
+_asn1f_mark_names_home(asn1p_expr_t *expr, int depth) {
+    asn1p_expr_t *m;
+    if(depth > 64) return;
+    expr->_mark |= TM_NAMES_HOME;
+    TQ_FOR(m, &(expr->members), next)
+        _asn1f_mark_names_home(m, depth + 1);
+}
+
 static int
 _asn1f_default_type_cells(arg_t *arg, struct asn1p_ioc_row_s *row,
                           int counter) {
@@ -335,6 +345,8 @@ _asn1f_default_type_cells(arg_t *arg, struct asn1p_ioc_row_s *row,
         expr = asn1p_expr_clone(dv->value.v_type, 0);
         assert(expr);
         expr->_type_unique_index = counter;
+        if(expr->module != arg->mod)    /* (names are the class's) */
+            _asn1f_mark_names_home(expr, 0);
         free(expr->Identifier);
         if(expr->reference)
             expr->Identifier = strdup(
@@ -1422,8 +1434,14 @@ _objset_pset_instance_of(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
         k++;
     }
 
+    for(int q = 0; q < pset->lhs_params->params_count; q++) {
+        char *name = vals && vals[q]
+            ? asn1f_hide_actual(arg, vals[q], arg->mod, pmod, 0) : NULL;
+        if(name) { free(vals[q]); vals[q] = name; }
+    }
     _asn1f_pset_body(pset, &btxt, &blen);
-    inst = _asn1f_pset_instantiate(arg, pset, pmod, vals, btxt, blen, 0);
+    inst = _asn1f_pset_instantiate(arg, pset, pmod, vals, arg->mod,
+                                    btxt, blen, 0);
     {
         char *text = malloc(strlen(inst) + 128);
         asn1p_t *asn;
@@ -4660,6 +4678,7 @@ static void
 _asn1f_set_defaults(asn1p_expr_t *expr, struct asn1p_module_s *mod, int depth) {
     asn1p_expr_t *m;
     if(depth > 64) return;
+    if(expr->_mark & TM_NAMES_HOME) return;  /* an actual parameter */
     expr->defaults_of = mod;
     TQ_FOR(m, &(expr->members), next)
         _asn1f_set_defaults(m, mod, depth + 1);
@@ -4860,6 +4879,22 @@ _asn1f_assign_unmarked(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 	/* before any lookup of the type: that specializes a parameterized one */
 	if(expr->meta_type == AMT_TYPE || expr->meta_type == AMT_TYPEREF)
 		asn1f_set_body_modules(arg, expr);
+
+	if(cell->field->expr_type == A1TC_CLASSFIELD_TFS)
+		asn1f_unmark_dummies(expr);
+	/* actual parameters of the body, with their defaults (X.683 9.8) */
+	if(cell->field->expr_type == A1TC_CLASSFIELD_TFS
+	   && asn1f_unhide_actuals(arg, expr,
+			g_text_defaults ? g_text_defaults : arg->mod)) {
+		if(expr->Identifier != mivr) free(mivr);
+		asn1p_expr_free(expr);
+		return -1;
+	}
+	char *shown = asn1f_shown_name(expr->Identifier);
+	if(shown) {
+		if(expr->Identifier != mivr) free(expr->Identifier);
+		expr->Identifier = shown;
+	}
 
 	/*
 	 * "TYPE o.&T": the type which the object o was given (X.681 15.1),
@@ -8047,17 +8082,15 @@ asn1f_defaults_differ(const asn1p_module_t *a, const asn1p_module_t *b,
 /*
  * The body of a parameterized object set of module "pmod" which is read in
  * another module: each object written in it gets the ASN1F_DEFAULTS mark, so
- * that its types have the defaults of "pmod" (X.680 31.2.7, 13.3).  Not where an
- * actual parameter writes a tag or a list itself: one mark cannot say both,
- * which is warned of.  NULL if the body is to stay as it is.
+ * that its types have the defaults of "pmod" (X.680 31.2.7, 13.3).  An actual
+ * parameter keeps its own (asn1f_hide_actual()).  NULL if the body is to stay
+ * as it is.
  */
 static char *
 _asn1f_mark_defaults(arg_t *arg, const asn1p_expr_t *pset,
-                     asn1p_module_t *pmod, char **actual,
+                     asn1p_module_t *pmod,
                      const char *body, size_t blen) {
-    static const asn1p_expr_t **warned;
-    static size_t warned_count;
-    int tags, lists, n = pset->lhs_params ? pset->lhs_params->params_count : 0;
+    int tags, lists;
     size_t i = 0, j, len = 0, ml;
     int depth = 0, place = 1;  /* an object may start here */
     char *out;
@@ -8065,28 +8098,8 @@ _asn1f_mark_defaults(arg_t *arg, const asn1p_expr_t *pset,
     if(!pmod || pmod == arg->mod) return NULL;
     asn1f_count_defaulted(body, blen, &tags, &lists);
     if(!asn1f_defaults_differ(pmod, arg->mod, tags, lists)) return NULL;
-    for(int k = 0; actual && k < n; k++) {
-        int at, al;
-        if(!actual[k]) continue;
-        asn1f_count_defaulted(actual[k], strlen(actual[k]), &at, &al);
-        if(!at && !al) continue;
-        for(size_t w = 0; w < warned_count; w++)
-            if(warned[w] == pset) return NULL;
-        warned = realloc(warned, (warned_count + 1) * sizeof(*warned));
-        assert(warned);
-        warned[warned_count++] = pset;
-        WARNING("The parameterized object set %s of module %s at line %d is "
-                "used in module %s with an actual parameter which writes a tag "
-                "or a list of components: the tags written in the set take the "
-                "tagging default of %s, not of %s (X.680 31.2.7, X.683 9.8); "
-                "a type with a name, defined in its module, keeps its own",
-                pset->Identifier, pmod->ModuleName, pset->_lineno,
-                arg->mod->ModuleName, arg->mod->ModuleName, pmod->ModuleName);
-        return NULL;
-    }
     ml = strlen(ASN1F_DEFAULTS_KEPT) + strlen(pmod->ModuleName) + 2;
-    /* (and " EXPLICIT" after the "]" of a tag) */
-    out = malloc(blen + (blen / 2 + 1) * (ml + 9) + 1);
+    out = malloc(blen + (blen / 2 + 1) * ml + 1);
     assert(out);
     while(i < blen) {
         j = _asn1f_lex_end(body, blen, i);
@@ -8098,26 +8111,6 @@ _asn1f_mark_defaults(arg_t *arg, const asn1p_expr_t *pset,
                 place = (j - i == 5 && !strncmp(body + i, "UNION", 5))
                         || (j - i == 12 && !strncmp(body + i, "INTERSECTION", 12))
                         || (j - i == 6 && !strncmp(body + i, "EXCEPT", 6));
-            } else if(c == ']') {
-                /*
-                 * A tag on a dummy type is explicit (X.680 31.2.7 c); the
-                 * actual parameter takes the dummy's place in this text.
-                 */
-                size_t a = _asn1f_space_end(body, blen, j), e = a;
-                while(e < blen && _asn1f_isident((unsigned char)body[e])) e++;
-                for(int k = 0; k < n; k++) {
-                    const struct asn1p_param_s *p =
-                        &pset->lhs_params->params[k];
-                    if(!p->governor && strlen(p->argument) == e - a
-                       && !strncmp(p->argument, body + a, e - a)) {
-                        out[len++] = c;
-                        len += sprintf(out + len, " EXPLICIT");
-                        i = j;
-                        break;
-                    }
-                }
-                place = 0;
-                if(i == j) continue;
             } else if(c == '{') {
                 if(!depth++ && place) {
                     len += sprintf(out + len, "{%s%s*/", ASN1F_DEFAULTS_KEPT,
@@ -8142,19 +8135,149 @@ _asn1f_mark_defaults(arg_t *arg, const asn1p_expr_t *pset,
     return out;
 }
 
+/*
+ * What is before the name at "at" of a body: ASN1F_PLACE_* of the token
+ * before it.  Comments and strings are no tokens here.
+ */
+int
+asn1f_dummy_place(const char *body, size_t at) {
+    char lists[64];         /* per brace: of a SEQUENCE, SET or CHOICE */
+    size_t i = 0, j, w = 0, wl = 0;     /* the last word */
+    char last = 0, before = 0;          /* tokens: 'w' for a word */
+    int depth = 0, place = 0;
+
+    while(i < at) {
+        j = _asn1f_lex_end(body, at + 1, i);
+        if(j != i || isspace((unsigned char)body[i])) {
+            if(j > at) return 0;        /* "at" is in a comment */
+            i = j != i ? j : i + 1;
+            continue;
+        }
+        before = last;
+        last = body[i];
+        j = i + 1;
+        if(isalnum((unsigned char)last)) {
+            while(j < at && _asn1f_isident((unsigned char)body[j])
+                  && !(body[j] == '-' && body[j + 1] == '-'))
+                j++;
+            w = i;
+            wl = j - i;
+            last = 'w';
+        } else if(last == '{') {
+            if(depth < (int)sizeof(lists))
+                lists[depth] = before == 'w'
+                    && ((wl == 3 && !memcmp(body + w, "SET", wl))
+                        || (wl == 6 && !memcmp(body + w, "CHOICE", wl))
+                        || (wl == 8 && !memcmp(body + w, "SEQUENCE", wl)));
+            depth++;
+        } else if(last == '}') {
+            depth--;
+        }
+        i = j;
+    }
+    if(last == ']') place |= ASN1F_PLACE_TAG;
+    if(last == '{' || last == ',') place |= ASN1F_PLACE_ACTUAL;
+    if(last == 'w' && wl == 8 && !memcmp(body + w, "IMPLICIT", wl))
+        place |= ASN1F_PLACE_IMPLICIT;
+    if(last == 'w' && islower((unsigned char)body[w])) {
+        place |= ASN1F_PLACE_NAME;
+        /* "[[ 2: name Type": a group with a version number */
+        if(before && strchr("{,[:", before) && depth > 0
+           && depth <= (int)sizeof(lists) && lists[depth - 1])
+            place |= ASN1F_PLACE_COMPONENT;
+    }
+    return place;
+}
+
+/*
+ * The dummy types of the body which a tag is put on: a written one is
+ * explicit, and so is the automatic one of a component (X.680 31.2.7 c),
+ * whatever the actual parameter is.  The actual takes the dummy's place in
+ * this text, so it is told here.  free() the result.
+ */
+static char *
+_asn1f_mark_dummies(arg_t *arg, const asn1p_expr_t *pset,
+                    asn1p_module_t *pmod, char **actual,
+                    asn1p_module_t *writer, const char *body, size_t blen) {
+    const int n = pset->lhs_params->params_count;
+    const int flags = pmod ? pmod->module_flags : 0;
+    const int untagged = (flags | arg->mod->module_flags)
+        & (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS);
+    abuf *ab = abuf_new();
+    size_t i = 0, j;
+    char *out;
+
+    while(i < blen) {
+        j = _asn1f_lex_end(body, blen, i);
+        if(j == i) {
+            j = i + 1;
+            if(isalpha((unsigned char)body[i])) {
+                while(j < blen && _asn1f_isident((unsigned char)body[j])) j++;
+                for(int k = 0; k < n; k++) {
+                    const struct asn1p_param_s *p =
+                        &pset->lhs_params->params[k];
+                    const size_t e = _asn1f_space_end(body, blen, j);
+                    char *name;
+                    if(p->governor || !actual || !actual[k]
+                       || strlen(p->argument) != j - i
+                       || strncmp(p->argument, body + i, j - i)
+                       || (e < blen && body[e] == '.'))
+                        continue;
+                    const int place = asn1f_dummy_place(body, i);
+                    const char *a = actual[k];
+                    while(isspace((unsigned char)*a)) a++;
+                    /*
+                     * A tagged actual passed on to another definition may
+                     * get a second tag there: keep it, with its writer.
+                     */
+                    if((place & ASN1F_PLACE_ACTUAL) && *a == '['
+                       && (name = asn1f_hide_actual(arg, a, writer, pmod, 1))) {
+                        abuf_str(ab, name);
+                        free(name);
+                        i = j;
+                    } else if((place & ASN1F_PLACE_TAG) && untagged) {
+                        abuf_str(ab, "EXPLICIT ");
+                    } else if((flags & MSF_AUTOMATIC_TAGS)
+                              && (place & ASN1F_PLACE_COMPONENT)) {
+                        abuf_str(ab, ASN1F_DUMMY_TAG);
+                        if(*a == '[' && (name = asn1f_hide_actual(arg, a,
+                                writer, pmod, 1))) {
+                            abuf_str(ab, name);
+                            free(name);
+                            i = j;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        abuf_add_bytes(ab, body + i, j - i);
+        i = j;
+    }
+    out = strdup(ab->buffer ? ab->buffer : "");
+    assert(out);
+    abuf_free(ab);
+    return out;
+}
+
 /* The body with each parameter replaced, the comments not in the way */
 static char *
 _asn1f_pset_instantiate(arg_t *arg, asn1p_expr_t *pset,
                         asn1p_module_t *pmod, char **actual,
+                        asn1p_module_t *writer,
                         const char *body, size_t blen, int qualify) {
     const int n = pset->lhs_params->params_count;
     char **act = calloc(n + 1, sizeof(*act));
-    char *marked = _asn1f_mark_defaults(arg, pset, pmod, actual, body, blen);
-    char *text = _asn1f_unglue_names(arg, pset, pmod, marked ? marked : body,
-                                     marked ? strlen(marked) : blen);
+    char *marked = _asn1f_mark_defaults(arg, pset, pmod, body, blen);
+    char *unglued = _asn1f_unglue_names(arg, pset, pmod,
+                                        marked ? marked : body,
+                                        marked ? strlen(marked) : blen);
+    char *text = _asn1f_mark_dummies(arg, pset, pmod, actual, writer,
+                                     unglued, strlen(unglued));
     char *out;
     assert(act);
     free(marked);
+    free(unglued);
     for(int k = 0; k < n; k++)
         if(actual && actual[k])
             act[k] = _asn1f_unglue_names(arg, pset, pmod, actual[k],
@@ -8338,8 +8461,12 @@ _asn1f_expand_text(arg_t *arg, asn1p_module_t *ctx, const char *in,
             }
             /* "{ --PSET-- body }" without the braces and the marker */
             _asn1f_pset_body(pset, &btxt, &blen);
-            inst = _asn1f_pset_instantiate(arg, pset, pmod, actual, btxt,
-                                           blen, 1);
+            for(size_t q = 0; q < (size_t)cap; q++) {
+                char *name = asn1f_hide_actual(arg, actual[q], ctx, pmod, 0);
+                if(name) { free(actual[q]); actual[q] = name; }
+            }
+            inst = _asn1f_pset_instantiate(arg, pset, pmod, actual, ctx,
+                                           btxt, blen, 1);
             for(size_t q = 0; q < (size_t)cap; q++) free(actual[q]);
             free(actual);
             exp = _asn1f_expand_psets(arg, pmod, inst, strlen(inst), depth + 1,
@@ -9058,7 +9185,7 @@ _asn1f_add_foreign_object(const asn1p_constraint_t *ct, char **out,
     /* a value of that module need not be visible where this is read */
     g_foreign_object++;
     marked = _asn1f_pset_instantiate(arg, &object_set, ct->module, NULL,
-        (const char *)ct->value->value.string.buf,
+        NULL, (const char *)ct->value->value.string.buf,
         (size_t)ct->value->value.string.size, 0);
     g_foreign_object--;
     arg->expr = saved;
@@ -9481,8 +9608,8 @@ _asn1f_subst_objset(arg_t *arg, asn1p_expr_t *orig, const char *in,
     {
         asn1p_expr_t *saved = arg->expr;
         arg->expr = NULL;
-        inst = _asn1f_pset_instantiate(arg, orig, arg->mod, actual, body,
-                                       strlen(body), 0);
+        inst = _asn1f_pset_instantiate(arg, orig, arg->mod, actual,
+                                       arg->mod, body, strlen(body), 0);
         arg->expr = saved;
     }
     free(body);

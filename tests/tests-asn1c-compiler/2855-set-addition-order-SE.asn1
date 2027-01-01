@@ -1,0 +1,19 @@
+
+-- SE: Semantic error
+
+-- The tag of each extension addition of a SET is canonically greater than
+-- those of the additions before it (X.680 27.3, 8.6), also in [[ ]].
+
+ModuleSetAdditionOrder
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2855 }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+T ::= SET {
+	a [0] NULL,
+	...,
+	[[ b [3] NULL ]],
+	[[ c [2] NULL ]]
+}
+
+END

@@ -1,0 +1,54 @@
+
+-- OK: Everything is fine
+
+-- A component with two table constraints through a link field (X.682 10.21):
+-- each of them is checked (X.682 10.6, 10.19, 10.20; X.681 12.9).
+
+ModuleOpenTypeLinkedTwoTables
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2847 }
+	DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	ERR ::= CLASS { &code INTEGER UNIQUE, &Type, &v INTEGER } WITH SYNTAX {&Type CODE &code V &v}
+	C ::= CLASS { &id INTEGER UNIQUE, &Errs ERR } WITH SYNTAX {ID &id ERRS &Errs}
+	S0000 C ::= { {ID 1 ERRS {{INTEGER CODE 1 V 10}}} | {ID 2 ERRS {{BOOLEAN CODE 1 V 20}}} | {ID 3 ERRS {{OCTET STRING CODE 1 V 30}}} | {ID 5 ERRS {{INTEGER CODE 1 V 50} | {BOOLEAN CODE 2 V 51}}} }
+	T0000 C ::= { {ID 1 ERRS {{INTEGER CODE 1 V 10}}} | {ID 2 ERRS {{OCTET STRING CODE 1 V 21}}} | {ID 4 ERRS {{INTEGER CODE 1 V 40}}} | {ID 5 ERRS {{INTEGER CODE 1 V 50}}} }
+	A0000 ::= SEQUENCE { id C.&id ({S0000}) ({T0000}), a C.&Errs.&Type ({S0000}{@id}) ({T0000}{@id}) }
+	VA0000 ::= SEQUENCE { id C.&id ({S0000}) ({T0000}), a C.&Errs.&v ({S0000}{@id}) ({T0000}{@id}) }
+	B0000 ::= SEQUENCE { id C.&id ({T0000}) ({S0000}), a C.&Errs.&Type ({T0000}{@id}) ({S0000}{@id}) }
+	VB0000 ::= SEQUENCE { id C.&id ({T0000}) ({S0000}), a C.&Errs.&v ({T0000}{@id}) ({S0000}{@id}) }
+	C0000 ::= SEQUENCE { id C.&id ({S0000}), a C.&Errs.&Type ({S0000}{@id}) ({T0000}) }
+	VC0000 ::= SEQUENCE { id C.&id ({S0000}), a C.&Errs.&v ({S0000}{@id}) ({T0000}) }
+	S0110 C ::= { {ID 1 ERRS {{INTEGER CODE 1 V 10}, ...}} | {ID 2 ERRS {{BOOLEAN CODE 1 V 20}, ...}} | {ID 3 ERRS {{OCTET STRING CODE 1 V 30}, ...}} | {ID 5 ERRS {{INTEGER CODE 1 V 50} | {BOOLEAN CODE 2 V 51}, ...}} }
+	T0110 C ::= { {ID 1 ERRS {{INTEGER CODE 1 V 10}}} | {ID 2 ERRS {{OCTET STRING CODE 1 V 21}}} | {ID 4 ERRS {{INTEGER CODE 1 V 40}}} | {ID 5 ERRS {{INTEGER CODE 1 V 50}}}, ... }
+	A0110 ::= SEQUENCE { id C.&id ({S0110}) ({T0110}), a C.&Errs.&Type ({S0110}{@id}) ({T0110}{@id}) }
+	VA0110 ::= SEQUENCE { id C.&id ({S0110}) ({T0110}), a C.&Errs.&v ({S0110}{@id}) ({T0110}{@id}) }
+	B0110 ::= SEQUENCE { id C.&id ({T0110}) ({S0110}), a C.&Errs.&Type ({T0110}{@id}) ({S0110}{@id}) }
+	VB0110 ::= SEQUENCE { id C.&id ({T0110}) ({S0110}), a C.&Errs.&v ({T0110}{@id}) ({S0110}{@id}) }
+	C0110 ::= SEQUENCE { id C.&id ({S0110}), a C.&Errs.&Type ({S0110}{@id}) ({T0110}) }
+	VC0110 ::= SEQUENCE { id C.&id ({S0110}), a C.&Errs.&v ({S0110}{@id}) ({T0110}) }
+	S1001 C ::= { {ID 1 ERRS {{INTEGER CODE 1 V 10}}} | {ID 2 ERRS {{BOOLEAN CODE 1 V 20}}} | {ID 3 ERRS {{OCTET STRING CODE 1 V 30}}} | {ID 5 ERRS {{INTEGER CODE 1 V 50} | {BOOLEAN CODE 2 V 51}}}, ... }
+	T1001 C ::= { {ID 1 ERRS {{INTEGER CODE 1 V 10}, ...}} | {ID 2 ERRS {{OCTET STRING CODE 1 V 21}, ...}} | {ID 4 ERRS {{INTEGER CODE 1 V 40}, ...}} | {ID 5 ERRS {{INTEGER CODE 1 V 50}, ...}} }
+	A1001 ::= SEQUENCE { id C.&id ({S1001}) ({T1001}), a C.&Errs.&Type ({S1001}{@id}) ({T1001}{@id}) }
+	VA1001 ::= SEQUENCE { id C.&id ({S1001}) ({T1001}), a C.&Errs.&v ({S1001}{@id}) ({T1001}{@id}) }
+	B1001 ::= SEQUENCE { id C.&id ({T1001}) ({S1001}), a C.&Errs.&Type ({T1001}{@id}) ({S1001}{@id}) }
+	VB1001 ::= SEQUENCE { id C.&id ({T1001}) ({S1001}), a C.&Errs.&v ({T1001}{@id}) ({S1001}{@id}) }
+	C1001 ::= SEQUENCE { id C.&id ({S1001}), a C.&Errs.&Type ({S1001}{@id}) ({T1001}) }
+	VC1001 ::= SEQUENCE { id C.&id ({S1001}), a C.&Errs.&v ({S1001}{@id}) ({T1001}) }
+	S1011 C ::= { {ID 1 ERRS {{INTEGER CODE 1 V 10}, ...}} | {ID 2 ERRS {{BOOLEAN CODE 1 V 20}, ...}} | {ID 3 ERRS {{OCTET STRING CODE 1 V 30}, ...}} | {ID 5 ERRS {{INTEGER CODE 1 V 50} | {BOOLEAN CODE 2 V 51}, ...}}, ... }
+	T1011 C ::= { {ID 1 ERRS {{INTEGER CODE 1 V 10}, ...}} | {ID 2 ERRS {{OCTET STRING CODE 1 V 21}, ...}} | {ID 4 ERRS {{INTEGER CODE 1 V 40}, ...}} | {ID 5 ERRS {{INTEGER CODE 1 V 50}, ...}} }
+	A1011 ::= SEQUENCE { id C.&id ({S1011}) ({T1011}), a C.&Errs.&Type ({S1011}{@id}) ({T1011}{@id}) }
+	VA1011 ::= SEQUENCE { id C.&id ({S1011}) ({T1011}), a C.&Errs.&v ({S1011}{@id}) ({T1011}{@id}) }
+	B1011 ::= SEQUENCE { id C.&id ({T1011}) ({S1011}), a C.&Errs.&Type ({T1011}{@id}) ({S1011}{@id}) }
+	VB1011 ::= SEQUENCE { id C.&id ({T1011}) ({S1011}), a C.&Errs.&v ({T1011}{@id}) ({S1011}{@id}) }
+	C1011 ::= SEQUENCE { id C.&id ({S1011}), a C.&Errs.&Type ({S1011}{@id}) ({T1011}) }
+	VC1011 ::= SEQUENCE { id C.&id ({S1011}), a C.&Errs.&v ({S1011}{@id}) ({T1011}) }
+	S1111 C ::= { {ID 1 ERRS {{INTEGER CODE 1 V 10}, ...}} | {ID 2 ERRS {{BOOLEAN CODE 1 V 20}, ...}} | {ID 3 ERRS {{OCTET STRING CODE 1 V 30}, ...}} | {ID 5 ERRS {{INTEGER CODE 1 V 50} | {BOOLEAN CODE 2 V 51}, ...}}, ... }
+	T1111 C ::= { {ID 1 ERRS {{INTEGER CODE 1 V 10}, ...}} | {ID 2 ERRS {{OCTET STRING CODE 1 V 21}, ...}} | {ID 4 ERRS {{INTEGER CODE 1 V 40}, ...}} | {ID 5 ERRS {{INTEGER CODE 1 V 50}, ...}}, ... }
+	A1111 ::= SEQUENCE { id C.&id ({S1111}) ({T1111}), a C.&Errs.&Type ({S1111}{@id}) ({T1111}{@id}) }
+	VA1111 ::= SEQUENCE { id C.&id ({S1111}) ({T1111}), a C.&Errs.&v ({S1111}{@id}) ({T1111}{@id}) }
+	B1111 ::= SEQUENCE { id C.&id ({T1111}) ({S1111}), a C.&Errs.&Type ({T1111}{@id}) ({S1111}{@id}) }
+	VB1111 ::= SEQUENCE { id C.&id ({T1111}) ({S1111}), a C.&Errs.&v ({T1111}{@id}) ({S1111}{@id}) }
+	C1111 ::= SEQUENCE { id C.&id ({S1111}), a C.&Errs.&Type ({S1111}{@id}) ({T1111}) }
+	VC1111 ::= SEQUENCE { id C.&id ({S1111}), a C.&Errs.&v ({S1111}{@id}) ({T1111}) }
+END

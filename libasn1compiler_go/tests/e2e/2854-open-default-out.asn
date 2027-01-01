@@ -1,0 +1,37 @@
+ModuleOpenDefaultOutGo
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2854 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+CL ::= CLASS { &id INTEGER UNIQUE, &Type } WITH SYNTAX { &Type ID &id }
+S CL ::= { { INTEGER ID 1 } | { BOOLEAN ID 2 } }
+
+T ::= SEQUENCE {
+	set SEQUENCE { id CL.&id ({S}),
+		s SET { k INTEGER,
+			v CL.&Type ({S}{@set.id}) DEFAULT INTEGER : 5 } },
+	ch SEQUENCE { id CL.&id ({S}),
+		c CHOICE { s SEQUENCE { v CL.&Type ({S}{@ch.id}) DEFAULT INTEGER : 5 },
+			n NULL } },
+	of SEQUENCE { id CL.&id ({S}),
+		l SEQUENCE OF SEQUENCE { v CL.&Type ({S}{@of.id}) DEFAULT INTEGER : 5 } },
+	so SEQUENCE { id CL.&id ({S}),
+		l SET OF SEQUENCE { v CL.&Type ({S}{@so.id}) DEFAULT INTEGER : 5 } },
+	deep SEQUENCE { id CL.&id ({S}),
+		l SEQUENCE OF CHOICE {
+			s SET { d SET OF SEQUENCE {
+				v CL.&Type ({S}{@deep.id}) DEFAULT INTEGER : 5 } },
+			n NULL } },
+	late SET { l [0] SEQUENCE OF SEQUENCE {
+			v CL.&Type ({S}{@late.id}) DEFAULT INTEGER : 5 },
+		id [1] CL.&id ({S}) }
+}
+
+-- The identifier is reached through a CHOICE which is not in a SEQUENCE
+U ::= CHOICE {
+	a SEQUENCE { id CL.&id ({S}),
+		c SEQUENCE { v CL.&Type ({S}{@a.id}) DEFAULT INTEGER : 5 } },
+	n NULL
+}
+
+END

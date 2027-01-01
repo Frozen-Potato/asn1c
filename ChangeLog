@@ -406,7 +406,8 @@
       BIT STRING or OCTET STRING class field did not compile (KNOWN-ISSUES row
       803). Test: check-2251.
     * Fixed: asn1c: types written in the objects of a set which differ only in
-      white space are one C type, not a name clash (row 780). Test: check-2252.
+      white space are one C type, not a name clash (row 780). Tests: check-2252,
+      check-2253.
     * Changed: a DEFAULT of EXTERNAL, EMBEDDED PDV or CHARACTER STRING in a
       class field or an object, which was dropped without a message, gives a
       warning (row 773). Test: check-2253.
@@ -462,20 +463,20 @@
     * Fixed: C: with -fall-defs-global, a type with only the identifier of a
       set whose alternatives have two equal texts or C names did not link
       (row 830). Test: check-2287.
-  * Go: the id member of an open type may be of a defined type which names the
-    class field (Top ::= CLASS.&id (0..5), id Top ({S})), as in C.
-  * A member or alternative of a defined type of a class field is declared with
-    the struct tag which exists (struct Rec *, not struct Plain *), so that a
-    Plain_t * is assigned to it without a cast; C and Go output which did not
-    compile now does.
-  * asn_check_constraints(), and so Encode and Decode of the Go backend, now
-    check WITH COMPONENTS / WITH COMPONENT of a type which is taken from a
-    class field of a SEQUENCE, CHOICE or SEQUENCE OF type
-    (T ::= CLASS.&field (WITH COMPONENTS {...})), as they do on a type
-    reference. Such values were accepted before. No encoding changes.
-  * Go: two types of an object set which give one name (INTEGER (0..5) and
-    INTEGER (0 | 5)) are two alternatives, the later one with _2, as in C;
-    such modules were refused.
+    * Go: the id member of an open type may be of a defined type which names the
+      class field (Top ::= CLASS.&id (0..5), id Top ({S})), as in C.
+    * A member or alternative of a defined type of a class field is declared with
+      the struct tag which exists (struct Rec *, not struct Plain *), so that a
+      Plain_t * is assigned to it without a cast; C and Go output which did not
+      compile now does.
+    * asn_check_constraints(), and so Encode and Decode of the Go backend, now
+      check WITH COMPONENTS / WITH COMPONENT of a type which is taken from a
+      class field of a SEQUENCE, CHOICE or SEQUENCE OF type
+      (T ::= CLASS.&field (WITH COMPONENTS {...})), as they do on a type
+      reference. Such values were accepted before. No encoding changes.
+    * Go: two types of an object set which give one name (INTEGER (0..5) and
+      INTEGER (0 | 5)) are two alternatives, the later one with _2, as in C;
+      such modules were refused.
     * Fixed: XER: the XML name of a type whose name begins with "XML" has a
       LOW LINE before it (X.680 14.2), in C and Go; the old form is still
       read (KNOWN-ISSUES row 789). Encodings change. Test: check-2305.
@@ -935,17 +936,17 @@
     * Fixed: asn1c -E: a value set of a type with components or names
       (`Vs SEQUENCE { a INTEGER } ::= { {a 1} }`) or of a parameterized type
       is printed so that it can be read again. Test: 2560 (row 960).
-	* C: single values written in the assignment of a SEQUENCE, SET,
-	  CHOICE, SEQUENCE OF or SET OF type are checked (X.680 51.2).
-	* C: types named like skeleton types (OBJECT-IDENTIFIER, EMBEDDED-PDV,
-	  BIT-STRING) are named with their module and compile.
-	* C: object set tables name no descriptor which is not defined; with
-	  -fall-defs-global such programs link now.
-	* C, Go: the type constraint of an open type (X.680 51.6) is checked
-	  for values received in BER, XER and JER; types with constraints in it
-	  are accepted.
-	* A constructed, ENUMERATED or tagged type written as a type constraint
-	  or contained subtype (X.680 51.3.1, 51.6.1) is accepted.
+    * C: single values written in the assignment of a SEQUENCE, SET,
+      CHOICE, SEQUENCE OF or SET OF type are checked (X.680 51.2).
+    * C: types named like skeleton types (OBJECT-IDENTIFIER, EMBEDDED-PDV,
+      BIT-STRING) are named with their module and compile.
+    * C: object set tables name no descriptor which is not defined; with
+      -fall-defs-global such programs link now.
+    * C, Go: the type constraint of an open type (X.680 51.6) is checked
+      for values received in BER, XER and JER; types with constraints in it
+      are accepted.
+    * A constructed, ENUMERATED or tagged type written as a type constraint
+      or contained subtype (X.680 51.3.1, 51.6.1) is accepted.
     * Changed: C: the BER (DER, CER) and XER decoders no longer store a
       component of a SEQUENCE which comes late or again (X.690 8.9.2). It is
       refused where no later version of the type can send such an element,
@@ -1524,6 +1525,55 @@
     * Fixed: asn1fix: a refusal inside WITH COMPONENT(S), and a component
       which REAL does not have, ended with exit 0 (row 1068).
       Test: check-2844.
+    * Changed: asn1fix: EXTENSIBILITY IMPLIED adds no extension marker inside
+      a [[ ]] group any more (X.680 13.4, X.691 19.9, X.696 16.5.2; row 1069).
+      ENCODINGS CHANGE (PER and OER) for modules with EXTENSIBILITY IMPLIED
+      and a [[ ]] group in a SEQUENCE or SET; such a SET is no longer refused.
+      Test: check-2853.
+    * Changed: asn1c: a type written as an actual parameter keeps the tag
+      default, AUTOMATIC TAGS and EXTENSIBILITY IMPLIED of the module which
+      writes it (X.683 9.8; row 1072), also in a parameterized object set (row
+      1077), where the WARNING about it is gone. Two instances with the same
+      text from modules with other defaults are two types. ENCODINGS CHANGE
+      where the modules differ. Tests: check-2866, check-2868.
+    * Changed: asn1c: a value named in a constraint of a type which is copied
+      to another module (actual parameters, COMPONENTS OF, selection types, the
+      DEFAULT type of a class field) is that of the module which writes it
+      (X.683 9.8, X.680 25.5; row 1073). ENCODINGS CHANGE (PER and OER) where
+      both modules define the name. Test: check-2867.
+    * Changed: asn1c: a tag on a type parameter in the body of a parameterized
+      object set is explicit, written or automatic, and an actual parameter
+      which begins with a tag leaves the automatic tagging of the body on
+      (X.680 25.3, 25.10, 31.2.7 c; row 1079). Comments, strings and version
+      numbers beside the parameter make no difference, in objects too.
+      ENCODINGS CHANGE. Test: check-2870.
+    * Changed: asn1fix: extension additions of a SET or CHOICE whose tags do
+      not ascend are refused (X.680 27.3, 29.7; row 1070). An untagged CHOICE is
+      refused only if all its tags are smaller than one before. Tests: 2855 to
+      2857.
+    * Changed: asn1fix: where automatic tagging applies, a tag written on an
+      addition in a [[ ]] group is refused, as it is outside of a group (X.680
+      25.9, 27.4, 29.4; row 1071). Tests: 2858, 2859.
+    * Changed: C and Go: of two table constraints through a link field
+      (OC.&o.&Type ({S}{@id}) ({T}{@id}), X.682 10.21) the second one is checked
+      too, by asn_check_constraints() and by the Go API (row 1076). Test:
+      check-2847.
+    * Fixed: C and Go: a DEFAULT of an open type whose component relation refers
+      out of its type through a SET, CHOICE, SEQUENCE OF or SET OF is supported
+      (row 1049): DER, CER and canonical PER and OER leave it out, the decoders
+      fill it in. The DER encoder may take a few percent longer for long
+      lists. Test: check-2854.
+    * Fixed: C and Go, -fopen-type-unknown: a value of a type which a linked
+      extensible object set does not list (X.681 12.5, 12.9) is kept as
+      <T>_PR_unknown (Go: Unknown) in all codecs and encoded again by the same
+      one (row 1055). Test: check-2846.
+    * Fixed: asn1p: a parameterized object set assignment after a type which
+      ends in a reference ("A{T} ::= SEQUENCE OF T") is recognized (row 1080).
+      Test: check-2870.
+    * Fixed: asn1print: -E -F writes the DEFAULT of a component copied by
+      COMPONENTS OF with the module of its value (row 1078). Test: 2869.
+    * KNOWN-ISSUES: the rows state the problem and cite the specification; how
+      it was fixed is in this file.
 
 
 0.9.31-go.31:

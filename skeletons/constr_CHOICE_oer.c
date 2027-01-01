@@ -447,6 +447,8 @@ CHOICE_encode_oer(const asn_TYPE_descriptor_t *td,
 
     (void)constraints;
 
+    const void *copy = 0; /* of the alternative, if one is needed */
+
     if(!sptr) ASN__ENCODE_FAILED;
 
     ASN_DEBUG("OER %s encoding as CHOICE", td->name);
@@ -477,31 +479,43 @@ CHOICE_encode_oer(const asn_TYPE_descriptor_t *td,
             app_key);
     }
 
+    if(SEQUENCE_OUTER(elm)) {
+        const void *memb = SEQUENCE_outer_member(elm, memb_ptr, sptr);
+        if(!memb) ASN__ENCODE_FAILED;
+        if(memb != memb_ptr) memb_ptr = copy = memb;
+    }
+
     tag = asn_TYPE_outmost_tag(elm->type, memb_ptr, elm->tag_mode, elm->tag);
     if(tag == 0) {
-        ASN__ENCODE_FAILED;
+        goto fail;
     }
 
     tag_len = oer_put_tag(tag, cb, app_key);
     if(tag_len < 0) {
-        ASN__ENCODE_FAILED;
+        goto fail;
     }
 
     if(specs->ext_start >= 0 && (unsigned)specs->ext_start <= (present-1)) {
         ssize_t encoded = oer_open_type_put(elm->type,
                                elm->encoding_constraints.oer_constraints,
                                memb_ptr, cb, app_key);
-        if(encoded < 0) ASN__ENCODE_FAILED;
+        if(encoded < 0) goto fail;
         er.encoded = tag_len + encoded;
     } else {
-        if(!elm->type->op->oer_encoder) ASN__ENCODE_FAILED;
+        if(!elm->type->op->oer_encoder) goto fail;
         er = elm->type->op->oer_encoder(
             elm->type, elm->encoding_constraints.oer_constraints, memb_ptr, cb,
             app_key);
         if(er.encoded >= 0) er.encoded += tag_len;
     }
 
+    if(copy) SEQUENCE_OUTER_FREE(copy);
+    /* a failure may point into the temporary copy */
+    if(er.encoded < 0 && copy) ASN__ENCODE_FAILED;
     return er;
+fail:
+    if(copy) SEQUENCE_OUTER_FREE(copy);
+    ASN__ENCODE_FAILED;
 }
 
 #endif  /* ASN_DISABLE_OER_SUPPORT */

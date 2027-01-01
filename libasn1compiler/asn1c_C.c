@@ -14141,24 +14141,6 @@ selector_key(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t *parent_expr,
             WARNING("%s at line %d", at_msg, parent_expr->_lineno);
         }
     }
-    /*
-     * The encoders leave a DEFAULT out where the relation selects its type:
-     * they give a type the structure holding it only from a SEQUENCE.
-     */
-    if((expr->_mark & TM_OPEN_DEFAULT) && at_res.target) {
-        for(size_t j = at_res.first; j < at_res.nlinks; j++) {
-            asn1p_expr_t *holder =
-                j + 1 < at_res.nlinks ? at_res.links[j + 1] : at_res.target;
-            asn1p_expr_t *type = asn1c_selector_container(arg, holder);
-            if(type && type->expr_type == ASN_CONSTR_SEQUENCE) continue;
-            FATAL("DEFAULT of member %s at line %d: asn1c does not support "
-                  "it where the component relation \"%s\" refers out of its "
-                  "type through a SET, CHOICE, SEQUENCE OF or SET OF (a "
-                  "limit of asn1c, not an error of the module)",
-                  expr->Identifier, expr->_lineno, at);
-            return -1;
-        }
-    }
     asn1p_expr_t *constraining_memb = NULL;
     asn1p_expr_t *sel_group = NULL;    /* the group of the target with the id */
     if(at_res.target) {
@@ -14949,14 +14931,58 @@ emit_row_count(arg_t *arg, const char *indent, int blank) {
     if(!further_selector) OUT("%spresence_index++;\n", indent);
 }
 
+static int column_is_key(const asn1p_ioc_table_t *ioct, size_t column);
+static int has_further_tables(const asn1p_expr_t *expr);
+
+/*
+ * -fopen-type-unknown: whether a value of the column which no listed type
+ * decodes is kept as received: it is behind a link to an extensible object set
+ * (X.681 12.5, 12.9), and the linked UNIQUE field is not referred to (a value
+ * of it found in that set decides the type, E.2).
+ */
+static int
+column_may_be_unlisted(const asn1p_ioc_table_t *ioct, size_t column,
+                       const struct selector_key *keys, size_t nkeys) {
+    int open = 0;
+    for(size_t r = 0; r < ioct->rows; r++) {
+        open |= ioct->row[r]->column[column].open;
+        for(size_t kn = 0; kn < nkeys; kn++)
+            if(ioct->row[r]->column[keys[kn].column].link_unique) return 0;
+    }
+    return open;
+}
+
+/* 1: the row's type of the column is one of an extensible linked set */
+static void
+emit_unlisted_rows(arg_t *arg, const asn1p_ioc_table_t *ioct, size_t column) {
+    OUT("static const unsigned char unlisted_row[] = {");
+    for(size_t r = 0; r < ioct->rows; r++)
+        OUT("%s%d", r ? ", " : " ", ioct->row[r]->column[column].open);
+    OUT(" };\n");
+}
+
+/* "if(" every key selects the row `row`, after `first` */
+static void
+emit_selector_row_matches(arg_t *arg, const char *first, const char *name,
+                          size_t nkeys, const char *row) {
+    OUT("if(%s", first);
+    for(size_t kn = 0; kn < nkeys; kn++) {
+        if(kn) OUT("\n");
+        OUT("%s%s_key%zu(parent_sptr, %s).presence_index",
+            kn ? "   && " : "", name, kn + 1, row);
+    }
+    OUT(")");
+}
+
 /*
  * The rows function of a selector (asn_type_rows_f) and the ioc_key which
- * gives it to the decoders and the constraint checks.
+ * gives it to the decoders and the constraint checks. unlisted: after the
+ * listed types, <T>_PR_unknown for the selected rows of extensible linked sets.
  */
 static void
 emit_selector_rows(arg_t *arg, asn1p_expr_t *expr,
                    asn1c_ioc_table_and_objset_t *opt_ioc, const char *name, size_t nkeys, ssize_t for_column,
-                   const char *tsfx, int dup) {
+                   const char *tsfx, int dup, int unlisted) {
     OUT("static asn_type_selector_result_t\n");
     OUT("%s_rows(const asn_TYPE_descriptor_t *parent_type, const void *parent_sptr, size_t *row) {\n", name);
     INDENT(+1);
@@ -14982,6 +15008,26 @@ emit_selector_rows(arg_t *arg, asn1p_expr_t *expr,
     OUT("break;\n");
     INDENT(-1);
     OUT("}\n");
+    if(unlisted) {
+        /* once, after the last of the listed types */
+        OUT("if(next == itable->rows_count && *row <= next) {\n");
+        INDENT(+1);
+        emit_unlisted_rows(arg, opt_ioc->ioct, (size_t)for_column);
+        OUT("size_t r;\n");
+        OUT("for(r=0; r < itable->rows_count; r++) {\n");
+        INDENT(+1);
+        emit_selector_row_matches(arg, "unlisted_row[r] && ", name, nkeys, "r");
+        OUT(" {\n");
+        OUT("    result.type_descriptor = &asn_DEF_OPEN_TYPE_raw;\n");
+        OUT("    result.presence_index = %d;\t/* _PR_unknown */\n",
+            open_type_alt_count(arg->asn, opt_ioc, (size_t)for_column) + 1);
+        OUT("    break;\n");
+        OUT("}\n");
+        INDENT(-1);
+        OUT("}\n");
+        INDENT(-1);
+        OUT("}\n");
+    }
     OUT("*row = next + 1;\n");
     OUT("(void)parent_type;\n");
     OUT("return result;\n");
@@ -15236,6 +15282,27 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
     }
     emit_selector_keys_verdict(arg, opt_ioc->ioct, name, keys, nkeys,
                                for_column);
+    int unlisted = ot_unknown && !has_further_tables(expr)
+        && column_may_be_unlisted(opt_ioc->ioct, (size_t)for_column, keys,
+                                  nkeys);
+    /* one listed type: asn_check_constraints() permits another one of a
+     * selected extensible linked set, as emit_selector_verdict() does */
+    /* a further relation (X.682 10.21) permits any type in the same case */
+    if((unlisted && !several && nkeys == 1
+        && column_is_key(opt_ioc->ioct, keys[0].column))
+       || (further_selector && !value_field
+           && column_may_be_unlisted(opt_ioc->ioct, (size_t)for_column, keys,
+                                     nkeys))) {
+        OUT("for(row=0; row < itable->rows_count; row++) {\n");
+        INDENT(+1);
+        emit_unlisted_rows(arg, opt_ioc->ioct, (size_t)for_column);
+        emit_selector_row_matches(arg, "unlisted_row[row] && ", name, nkeys,
+                                  "row");
+        OUT("\n");
+        OUT("    result.value_cmp = asn_any_permitted_value;\n");
+        INDENT(-1);
+        OUT("}\n");
+    }
     if(own_unique) {
         /* also where no row is selected */
         size_t r = 0;
@@ -15252,13 +15319,10 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
         INDENT(+1);
         OUT("for(row=0; row < itable->rows_count; row++) {\n");
         INDENT(+1);
-        OUT("if(%s_key1(parent_sptr, row).presence_index", name);
-        for(size_t kn = 1; kn < nkeys; kn++)
-        {
-            OUT("\n");
-            OUT("   && %s_key%zu(parent_sptr, row).presence_index", name, kn + 1);
-        }
-        OUT(")\n");
+        if(unlisted) emit_unlisted_rows(arg, opt_ioc->ioct, (size_t)for_column);
+        emit_selector_row_matches(arg, unlisted ? "!unlisted_row[row] && " : "",
+                                  name, nkeys, "row");
+        OUT("\n");
         OUT("    return result;\t/* an object without a type */\n");
         INDENT(-1);
         OUT("}\n");
@@ -15274,9 +15338,9 @@ emit_selector_of_keys(arg_t *arg, asn1p_expr_t *expr,
     OUT("}\n");
     OUT("\n");
     free(rows_cmp);
-    if(several)
+    if(several || unlisted)
         emit_selector_rows(arg, expr, opt_ioc, name, nkeys, for_column, tsfx,
-                           dup);
+                           dup, unlisted);
 
     REDIR(save_target);
     OUT("%s", name);
@@ -16725,7 +16789,10 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
        || column_is_other_set(arg, opt_ioc, for_column)
        || (value_field && own_value_unique(opt_ioc->ioct, for_column))
        || (further_selector
-           && column_is_value_set(opt_ioc->ioct, for_column))) {
+           && column_is_value_set(opt_ioc->ioct, for_column))
+       /* the rows function gives <T>_PR_unknown after the listed type */
+       || (ot_unknown && !has_further_tables(expr) && !value_field
+           && column_may_be_unlisted(opt_ioc->ioct, for_column, keys, nkeys))) {
         return emit_selector_of_keys(arg, expr, opt_ioc, sel_id, keys, nkeys,
                                      for_column, for_field, value_field,
                                      for_cmp, hasDuplicatedVariable,
@@ -17379,6 +17446,12 @@ further_tables_of(const asn1p_expr_t *expr) {
 							 : expr);
 }
 
+static int
+has_further_tables(const asn1p_expr_t *expr) {
+	const asn1c_tables_t *list = further_tables_of(expr);
+	return list && list->count;
+}
+
 /* The class field which is the type of expr, maybe through defined types */
 static const char *
 table_field_name(arg_t *arg, asn1p_expr_t *expr) {
@@ -17388,6 +17461,14 @@ table_field_name(arg_t *arg, asn1p_expr_t *expr) {
 	if(ref->comp_count == 2 && ref->components[1].name[0] == '&')
 		return ref->components[1].name;
 	return component_class_value_field(arg, expr);
+}
+
+/* Whether the column is behind a link to an extensible object set */
+static int
+column_is_open(const asn1p_ioc_table_t *ioct, size_t column) {
+	for(size_t r = 0; r < ioct->rows; r++)
+		if(ioct->row[r]->column[column].open) return 1;
+	return 0;
 }
 
 /*
@@ -17411,6 +17492,8 @@ further_value_sets(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t **sets,
 		asn1c_ioc_table_and_objset_t tao = { 0, 0, 0 };
 		tao.objset = list->item[i].set;
 		if(!tao.objset) continue;
+		tao.objset = asn1c_path_set(arg, expr, tao.objset);
+		if(!tao.objset) continue;
 		tao.ioct = tao.objset->ioc_table;
 		if(!tao.ioct->rows
 		   || !asn1c_ioc_table_values_supported(arg, tao.ioct)) {
@@ -17427,7 +17510,7 @@ further_value_sets(arg_t *arg, asn1p_expr_t *expr, asn1p_expr_t **sets,
 			continue;
 		}
 		cols[n] = find_column_index(arg, &tao, field);
-		if(cols[n] < 0) continue;
+		if(cols[n] < 0 || column_is_open(tao.ioct, cols[n])) continue;
 		sets[n++] = tao.objset;
 	}
 	return n;
@@ -17491,6 +17574,8 @@ further_relation_set(arg_t *arg, asn1p_expr_t *expr,
 	set = WITH_MODULE_NAMESPACE(
 		expr->module, expr_ns,
 		asn1f_lookup_symbol_ex(arg->asn, expr_ns, holder, ref));
+	/* the columns behind link fields (X.681 13.4) */
+	set = asn1c_path_set(arg, holder, set);
 	if(!set || !set->ioc_table || !set->ioc_table->rows
 	   || !asn1c_ioc_table_values_supported(arg, set->ioc_table))
 		return NULL;
@@ -17783,11 +17868,17 @@ emit_table_checks(arg_t *arg, asn1p_expr_t *expr,
 			}
 		} else if(!is_open) {
 			continue;
+		} else {
+			set = asn1c_path_set(arg, expr, set);
+			if(!set) continue;
 		}
 		tao.objset = set;
 		tao.ioct = set->ioc_table;
 		col = find_column_index(arg, &tao, field);
 		if(col < 0) continue;
+		/* a simple table of an extensible linked set limits nothing
+		 * (X.681 12.5, 12.9) */
+		if(!crc && column_is_open(tao.ioct, col)) continue;
 		if(is_open) {
 			REDIR(member_table_again ? OT_IGNORE : OT_CODE);
 			entry[n].allowed = emit_allowed_types(arg, opt_ioc,
@@ -17970,8 +18061,14 @@ first_component(const asn1p_expr_t *expr) {
 	return NULL;
 }
 
-/* Whether an open type of the SEQUENCE or SET expr, or of one written in it
- * (a [[ ]] group too), has a DEFAULT which decoders fill in */
+static int expr_is_link(const asn1p_expr_t *expr);
+
+/*
+ * Whether an open type of expr, or of a SEQUENCE or SET written in it (a
+ * [[ ]] group too), has a DEFAULT which decoders fill in. A CHOICE, SEQUENCE
+ * OF or SET OF counts where it is a link of a component relation: the
+ * encoders need the identifier through it to leave the DEFAULT out.
+ */
 static int
 has_open_default(const asn1p_expr_t *expr) {
 	const asn1p_expr_t *m;
@@ -17979,7 +18076,11 @@ has_open_default(const asn1p_expr_t *expr) {
 	TQ_FOR(m, &(expr->members), next) {
 		if(m->_mark & TM_OPEN_DEFAULT) return 1;
 		if((m->expr_type == ASN_CONSTR_SEQUENCE
-		    || m->expr_type == ASN_CONSTR_SET)
+		    || m->expr_type == ASN_CONSTR_SET
+		    || ((m->expr_type == ASN_CONSTR_CHOICE
+			 || m->expr_type == ASN_CONSTR_SEQUENCE_OF
+			 || m->expr_type == ASN_CONSTR_SET_OF)
+			&& expr_is_link(m)))
 		   && has_open_default(m))
 			return 1;
 	}
@@ -18078,9 +18179,11 @@ emit_member_table(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *
             if(expr_is_late_link(arg, expr)) OUT("ATF_OUTER_LATE | ");
         }
     }
-	/* the first member says whether there is anything to fill in */
+	/* the first member says whether there is anything to fill in, or to
+	 * leave out */
 	if((arg->expr->expr_type == ASN_CONSTR_SEQUENCE
-	    || arg->expr->expr_type == ASN_CONSTR_SET)
+	    || arg->expr->expr_type == ASN_CONSTR_SET
+	    || expr_is_link(arg->expr))
 	   && expr == first_component(arg->expr)
 	   && has_open_default(arg->expr))
 		OUT("ATF_OPEN_DEFAULTS | ");
@@ -18441,8 +18544,11 @@ selector:
 			if(member_rel_column(arg, expr, key_ioc) < 0)
 				draw_from_closed_set(arg, expr, &draw_tao,
 						     &draw_column);
+			/* both are named below: with a link field the type has
+			 * the tables of the path sets only */
 			if(draw_tao.objset != key_ioc->objset
-			   && emit_ioc_table(arg, arg->expr, draw_tao)) {
+			   && (emit_ioc_table(arg, arg->expr, draw_tao)
+			       || emit_ioc_table(arg, arg->expr, *key_ioc))) {
 				free(kname);
 				return -1;
 			}

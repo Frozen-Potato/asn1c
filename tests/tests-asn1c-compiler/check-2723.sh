@@ -1,8 +1,8 @@
 #!/bin/sh
 
 # A parameterized object set whose actual parameter writes a tag, used by a
-# module with another tagging default: the set's own tags cannot take their
-# module's default, and asn1c says so (X.680 31.2.7).
+# module with another tagging default: the set's own tags keep the default of
+# their module and the actual that of its own (X.683 9.8), with no warning.
 
 set -e
 
@@ -26,8 +26,7 @@ EOT
 }
 
 module '[5] BOOLEAN'
-grep -q 'WARNING: The parameterized object set PS of module L' check-2723.out
-test "$(grep -c WARNING check-2723.out)" = 1
+if grep -q WARNING check-2723.out; then exit 1; fi
 # a type with a name keeps its own default
 module 'N'
 if grep -q WARNING check-2723.out; then exit 1; fi

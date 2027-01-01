@@ -1,0 +1,23 @@
+-- asn1c -fopen-type-unknown with a link to an extensible object set (X.681
+-- 12.5, 12.9): a value that no listed type decodes arrives in Go as the
+-- Unknown alternative and is encoded again unchanged. A closed linked set
+-- refuses it.
+GOLinkedUnlisted DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+ERR ::= CLASS { &code INTEGER UNIQUE, &Par } WITH SYNTAX {&Par CODE &code}
+OP ::= CLASS { &id INTEGER UNIQUE, &Errs ERR } WITH SYNTAX {ID &id ERRS &Errs}
+
+Two ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2}, ... }
+One ERR ::= { {BOOLEAN CODE 1}, ... }
+Shut ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2} }
+
+-- two ids share an alternative
+Ops OP ::= { {ID 1 ERRS {Two}} | {ID 3 ERRS {Shut}}, ... }
+-- one alternative for each id
+Each OP ::= { {ID 2 ERRS {One}} |
+    {ID 7 ERRS {{IA5String CODE 1}}}, ... }
+
+T ::= SEQUENCE { id OP.&id ({Ops}), v OP.&Errs.&Par ({Ops}{@id}) }
+U ::= SEQUENCE { id OP.&id ({Each}), v OP.&Errs.&Par ({Each}{@id}) }
+
+END

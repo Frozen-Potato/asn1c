@@ -605,9 +605,12 @@ asn1f_fix_constr_ext(arg_t *arg) {
 	/*
 	 * EXTENSIBILITY IMPLIED concerns the types written in the module
 	 * (X.680 13.4), also those which COMPONENTS OF has copied elsewhere.
+	 * A [[ ]] group (a SEQUENCE with a version mark, not an alternative
+	 * of a CHOICE) is not a type (X.691 19.9 only encodes it as one).
 	 */
 	if((_asn1f_own_module_flags(arg, expr) & MSF_EXTENSIBILITY_IMPLIED)
 	&& ext_count == 0
+	&& !(expr->ext_version && !expr->choice_group)
 	/* The sequence of INSTANCE OF is not written in a module */
 	&& !(expr->_mark & TM_INSTANCE_OF)) {
 		v = asn1p_expr_new(0, arg->mod);
@@ -684,6 +687,19 @@ asn1f_fix_constr_tag(arg_t *arg, int fix_top_level) {
 			continue;
 		}
 
+		/* The additions of a [[ ]] group are additions of this type:
+		 * a written tag of theirs counts (X.680 25.3, 25.9). The
+		 * group itself fixes the tags. */
+		if(asn1f_is_ext_group(v)) {
+			asn1p_expr_t *gv;
+			TQ_FOR(gv, &(v->members), next) {
+				if(gv->tag.tag_class != TC_NOCLASS
+				&& !(gv->_mark & TM_SELECTED))
+					ext_tagged = 1;
+			}
+			continue;
+		}
+
 		if(v->tag.tag_class == TC_NOCLASS
 		|| (v->_mark & TM_SELECTED)) {
 			continue;
@@ -704,11 +720,14 @@ asn1f_fix_constr_tag(arg_t *arg, int fix_top_level) {
 	if((_asn1f_own_module_flags(arg, expr) & MSF_AUTOMATIC_TAGS)
 	&& !root_tagged) {
 		if(ext_tagged) {
-			/* X.690: 28.4 */
+			/* X.680 25.9, SET by 27.4, CHOICE 29.4 */
 			FATAL("In %s at line %d: "
 				"extensions are tagged "
-				"but root components are not",
-				expr->Identifier, expr->_lineno);
+				"but root components are not (X.680 %s)",
+				expr->Identifier, expr->_lineno,
+				expr->expr_type == ASN_CONSTR_CHOICE ? "29.4"
+				: expr->expr_type == ASN_CONSTR_SET ? "27.4, 25.9"
+				: "25.9");
 			r_value = -1;
 		} else {
 			/* Make a decision on automatic tagging */
@@ -1255,6 +1274,108 @@ _asn1f_check_sequence_tags(arg_t *arg, asn1p_expr_t **comp, const int *opt,
 /*
  * Check that tags are distinct.
  */
+/* Canonical order of tags: by class, then by number (X.680 8.6). */
+static int
+_asn1f_tag_order(const struct asn1p_type_tag_s *a,
+		const struct asn1p_type_tag_s *b) {
+	if(a->tag_class != b->tag_class)
+		return a->tag_class < b->tag_class ? -1 : 1;
+	if(a->tag_value != b->tag_value)
+		return a->tag_value < b->tag_value ? -1 : 1;
+	return 0;
+}
+
+/*
+ * Widen lo..hi (unset while lo->tag_class is TC_NOCLASS) by the outermost
+ * tags v can have, those of all alternatives for an untagged CHOICE.
+ * -1 if v or an alternative has no tag of its own (an open type).
+ */
+static int
+_asn1f_tag_range(arg_t *arg, asn1p_expr_t *v, struct asn1p_type_tag_s *lo,
+		struct asn1p_type_tag_s *hi) {
+	struct asn1p_type_tag_s t;
+	asn1p_expr_t *m;
+	int ret = 0;
+
+	if(asn1f_fetch_outmost_tag(arg->asn, arg->ns, arg->mod, v, &t,
+			AFT_IMAGINARY_ANY) == 0) {
+		if(t.tag_value == -1) return -1;
+		if(lo->tag_class == TC_NOCLASS || _asn1f_tag_order(&t, lo) < 0)
+			*lo = t;
+		if(hi->tag_class == TC_NOCLASS || _asn1f_tag_order(&t, hi) > 0)
+			*hi = t;
+		return 0;
+	}
+	if(v->tag.tag_class != TC_NOCLASS) return -1;
+	if(v->meta_type == AMT_TYPEREF) {
+		m = asn1f_lookup_symbol(arg, v->rhs_pspecs, v->reference);
+		if(!m || (v->_mark & TM_RECURSION)) return -1;
+		v->_mark |= TM_RECURSION;
+		ret = WITH_MODULE(m->module, _asn1f_tag_range(arg, m, lo, hi));
+		v->_mark &= ~TM_RECURSION;
+		return ret;
+	}
+	if(v->expr_type != ASN_CONSTR_CHOICE || (v->_mark & TM_RECURSION))
+		return -1;
+	v->_mark |= TM_RECURSION;
+	TQ_FOR(m, &(v->members), next) {
+		if(m->expr_type == A1TC_EXTENSIBLE) continue;
+		if(_asn1f_tag_range(arg, m, lo, hi)) {
+			ret = -1;
+			break;
+		}
+	}
+	v->_mark &= ~TM_RECURSION;
+	return ret;
+}
+
+/*
+ * The tag of each extension addition of a SET or CHOICE is canonically
+ * greater than those of the additions before it (X.680 27.3, 29.7), those
+ * of [[ ]] groups among them. Where an untagged CHOICE has several tags,
+ * only one whose tags are all smaller is refused. Components which
+ * COMPONENTS OF has copied are not compared with each other.
+ */
+static int
+_asn1f_check_additions_order(arg_t *arg, asn1p_expr_t **comp, int first,
+		int n) {
+	struct asn1p_type_tag_s greatest;	/* The smallest of it */
+	const asn1p_expr_t *before = NULL;
+	int i;
+
+	memset(&greatest, 0, sizeof(greatest));
+	for(i = first; i < n; i++) {
+		struct asn1p_type_tag_s lo, hi;
+		memset(&lo, 0, sizeof(lo));
+		memset(&hi, 0, sizeof(hi));
+		if(_asn1f_tag_range(arg, comp[i], &lo, &hi)
+		   || lo.tag_class == TC_NOCLASS)
+			continue;
+		if(before && _asn1f_tag_order(&hi, &greatest) < 0
+		   && !(comp[i]->_mark & before->_mark & TM_FROM_COMPONENTS_OF)) {
+			char t1[TAG2STRING_BUFFER_SIZE];
+			char t2[TAG2STRING_BUFFER_SIZE];
+			FATAL("In %s at line %d: the tag %s of extension "
+				"addition \"%s\" at line %d is not greater than "
+				"the tag %s of the addition \"%s\" before it "
+				"(X.680 %s, 8.6)",
+				arg->expr->Identifier, arg->expr->_lineno,
+				asn1p_tag2string(&hi, t1),
+				comp[i]->Identifier, comp[i]->_lineno,
+				asn1p_tag2string(&greatest, t2),
+				before->Identifier,
+				arg->expr->expr_type == ASN_CONSTR_SET
+					? "27.3" : "29.7");
+			return -1;
+		}
+		if(!before || _asn1f_tag_order(&lo, &greatest) > 0) {
+			greatest = lo;
+			before = comp[i];
+		}
+	}
+	return 0;
+}
+
 int
 asn1f_check_constr_tags_distinct(arg_t *arg) {
 	asn1p_expr_t *expr = arg->expr;
@@ -1263,6 +1384,7 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 	int *opt = NULL;        /* Whether each is non-mandatory */
 	char *tail = NULL;      /* Root component after the second marker */
 	int n = 0, cap = 0, i, j;
+	int first_addition = -1;	/* Index in comp */
 	int r_value = 0;
 
 	switch(expr->expr_type) {
@@ -1282,6 +1404,9 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 	TQ_FOR(v, &(expr->members), next) {
 		asn1p_expr_t *gv;
 		int group = asn1f_is_ext_group(v);
+		/* The additions follow the last "..." of a fixed list */
+		if(v->expr_type == A1TC_EXTENSIBLE)
+			first_addition = n + 1;
 		for(gv = group ? TQ_FIRST(&(v->members)) : v; gv;
 			gv = group ? TQ_NEXT(gv, next) : NULL) {
 			if(n == cap) {
@@ -1305,6 +1430,10 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 		}
 	}
 
+	if(expr->expr_type != ASN_CONSTR_SEQUENCE && first_addition >= 0
+	   && _asn1f_check_additions_order(arg, comp, first_addition, n))
+		r_value = -1;
+
 	/* Direct tags in increasing order prove global distinctness. The
 	 * conceptually-added element of an extension marker differs from all
 	 * of them (X.680 52.7). */
@@ -1322,12 +1451,13 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 			free(comp);
 			free(opt);
 			free(tail);
-			return 0;
+			return r_value;
 		}
 	}
 
 	if(expr->expr_type == ASN_CONSTR_SEQUENCE) {
-		r_value = _asn1f_check_sequence_tags(arg, comp, opt, tail, n);
+		if(_asn1f_check_sequence_tags(arg, comp, opt, tail, n))
+			r_value = -1;
 	} else {
 		/* SET and CHOICE: all against all (X.680 27.3, 29.3) */
 		for(i = 0; i < n; i++) {

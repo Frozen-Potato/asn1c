@@ -1,0 +1,21 @@
+
+-- OK: Everything is fine
+
+-- EXTENSIBILITY IMPLIED inserts "..." in the types of the module (X.680
+-- 13.4). A [[ ]] group is not a type: it is encoded as a SEQUENCE without an
+-- extension marker (X.691 19.9, X.696 16.5.2). The SEQUENCE written inside
+-- a group is a type and gets one.
+
+ModuleImpliedGroups
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2853 }
+DEFINITIONS AUTOMATIC TAGS EXTENSIBILITY IMPLIED ::= BEGIN
+
+T ::= SEQUENCE {
+	g SEQUENCE { a INTEGER, ..., [[ b INTEGER, c BOOLEAN OPTIONAL ]] },
+	s SET { a INTEGER, ..., [[ b INTEGER, c BOOLEAN OPTIONAL ]],
+		[[ d NULL OPTIONAL ]] },
+	n SEQUENCE { a INTEGER, ..., [[ b SEQUENCE { x INTEGER } ]] }
+}
+
+END

@@ -3319,7 +3319,18 @@ constraint_value_resolve(arg_t *arg, asn1p_value_t **value,
 	tmparg = *arg;
 	tmparg.mod = arg->expr->module;
 	tmparg.expr = &static_expr;
+	/*
+	 * A type copied from another module (COMPONENTS OF, a selection, a
+	 * DEFAULT Type, an actual parameter) is searched with the names of
+	 * that module, not of the one which has the copy (X.680 25.5,
+	 * X.683 9.8).
+	 */
+	if(tmparg.mod != arg->mod
+	   && (arg->expr->_mark & (TM_COPIED_FOREIGN | TM_NAMES_HOME)))
+		tmparg.ns = asn1_namespace_new_from_module(tmparg.mod, 1);
 	ret = asn1f_value_resolve(&tmparg, &static_expr, &real_ctype);
+	if(tmparg.ns != arg->ns)
+		asn1_namespace_free(tmparg.ns);
 	RET2RVAL(ret, rvalue);
 	assert(static_expr.value);
 	*value = static_expr.value;

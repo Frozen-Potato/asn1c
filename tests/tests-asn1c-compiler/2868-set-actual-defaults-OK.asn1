@@ -1,0 +1,53 @@
+-- OK: Everything is fine
+
+-- isPrintable: the type written as the actual parameter of a parameterized
+-- object set or object keeps the tag default, AUTOMATIC TAGS and the value
+-- names of the module it is written in; the body keeps those of its own
+-- (X.683 9.8). The ..i types are written inline, the ..d ones have a name.
+
+ModuleSetActualDefaults { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2868 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+IMPORTS CL, PS{}, PW{}, PB{}, po{} FROM ModuleSetActualTemplate;
+
+max INTEGER ::= 5
+
+Nm ::= SEQUENCE {a [1] INTEGER, b BOOLEAN, m INTEGER (0..max) DEFAULT max}
+
+Si CL ::= {PS{SEQUENCE {a [1] INTEGER, b BOOLEAN,
+	m INTEGER (0..max) DEFAULT max}}}
+Sd CL ::= {PS{Nm}}
+Wi CL ::= {PW{SEQUENCE {a [1] INTEGER, b BOOLEAN,
+	m INTEGER (0..max) DEFAULT max}}}
+Wd CL ::= {PW{Nm}}
+Oi CL ::= {po{SEQUENCE {a [1] INTEGER, b BOOLEAN,
+	m INTEGER (0..max) DEFAULT max}}}
+Od CL ::= {po{Nm}}
+
+Ti ::= SEQUENCE {i CL.&id ({Si}), v CL.&T ({Si}{@i})}
+Td ::= SEQUENCE {i CL.&id ({Sd}), v CL.&T ({Sd}{@i})}
+Ui ::= SEQUENCE {i CL.&id ({Wi}), v CL.&T ({Wi}{@i})}
+Ud ::= SEQUENCE {i CL.&id ({Wd}), v CL.&T ({Wd}{@i})}
+Vi ::= SEQUENCE {i CL.&id ({Oi}), v CL.&T ({Oi}{@i})}
+Vd ::= SEQUENCE {i CL.&id ({Od}), v CL.&T ({Od}{@i})}
+
+-- A set as actual parameter: the object of the body keeps its module's
+Xi ::= SEQUENCE {i CL.&id ({PB{{ {&id 1, &T [5] BOOLEAN} }}}),
+	v CL.&T ({PB{{ {&id 1, &T [5] BOOLEAN} }}}{@i})}
+
+END
+
+ModuleSetActualTemplate { iso org(3) dod(6) internet(1) private(4)
+	enterprise(1) spelio(9363) software(1) asn1c(5) test(1) 2868 1 }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+max INTEGER ::= 7
+CL ::= CLASS {&id INTEGER UNIQUE, &T}
+PS{T} CL ::= {{&id 1, &T T}}
+PW{T} CL ::= {{&id 1,
+	&T SEQUENCE {x [2] T, z [3] SEQUENCE {w INTEGER (0..max)}}}}
+po{T} CL ::= {&id 1, &T T}
+PB{CL:E} CL ::= {{&id 2, &T [4] BOOLEAN} | E}
+
+END

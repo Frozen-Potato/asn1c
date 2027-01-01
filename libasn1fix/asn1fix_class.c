@@ -367,7 +367,7 @@ struct path_link {	/* "&a.&b" on the way to a column */
 struct path_row {
 	asn1p_ioc_row_t *base;
 	asn1p_ioc_row_t *sub[PATH_MAX_NAMES];	/* NULL: the link is empty */
-	int open;
+	unsigned open;	/* a bit for each link which led to an extensible set */
 };
 
 /* The index of the link "name[0..len)" in `links`, which gets it */
@@ -456,7 +456,7 @@ path_follow(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *cls,
 			do {
 				out[n] = *row;
 				out[n].sub[at] = o;
-				if(t && t->extensible) out[n].open = 1;
+				if(t && t->extensible) out[n].open |= 1u << at;
 				n++;
 				o = o ? o->twin : NULL;
 			} while(o);
@@ -510,6 +510,7 @@ asn1f_path_set(arg_t *arg, asn1p_expr_t *set, const asn1p_ref_t *ref,
 	struct path_link links[PATH_MAX_NAMES];
 	asn1p_expr_t *field[PATH_MAX_NAMES];
 	int owner[PATH_MAX_NAMES];
+	int unique[PATH_MAX_NAMES];
 	struct path_row *rows = NULL;
 	asn1p_ioc_table_t *table = NULL, **subs = NULL;
 	size_t nsubs = 0;
@@ -543,6 +544,7 @@ asn1f_path_set(arg_t *arg, asn1p_expr_t *set, const asn1p_ref_t *ref,
 		assert(field[i]);
 		free(field[i]->Identifier);
 		field[i]->Identifier = strdup(names[i]);
+		unique[i] = last->unique;
 		field[i]->unique = 0;
 		field[i]->module = links[owner[i]].cls->module;
 	}
@@ -569,7 +571,7 @@ asn1f_path_set(arg_t *arg, asn1p_expr_t *set, const asn1p_ref_t *ref,
 	table->extensible = set->ioc_table->extensible;
 	for(size_t r = 0; r < nrows; r++) {
 		asn1p_ioc_row_t *row = asn1p_ioc_row_clone(rows[r].base);
-		int seen = 0;
+		size_t seen;
 		assert(row);
 		/* one object in each row of this table */
 		asn1p_ioc_row_delete(row->twin);
@@ -589,6 +591,9 @@ asn1f_path_set(arg_t *arg, asn1p_expr_t *set, const asn1p_ref_t *ref,
 					strrchr(names[i], '.') + 1);
 			to->field = field[i];
 			to->new_ref = 1;
+			to->link_unique = unique[i];
+			for(int l = owner[i]; l >= 0; l = links[l].parent)
+				to->open |= (rows[r].open >> l) & 1;
 			/* behind an empty link the column of the row is
 			 * empty, as that of an OPTIONAL field */
 			if(!rows[r].sub[owner[i]])
@@ -603,14 +608,21 @@ asn1f_path_set(arg_t *arg, asn1p_expr_t *set, const asn1p_ref_t *ref,
 			to->given = from->given;
 			if(from->setting) to->setting = strdup(from->setting);
 		}
-		row->open = rows[r].open;
+		row->open = rows[r].open != 0;
 		if(row->open) table->extensible = 1;
 		/* an object reached twice gives one row */
-		for(size_t i = 0; i < table->rows && !seen; i++)
-			seen = table->row[i]->open == row->open
-			       && !asn1p_ioc_row_match(table->row[i], row);
-		if(seen) asn1p_ioc_row_delete(row);
-		else asn1p_ioc_table_add(table, row);
+		for(seen = 0; seen < table->rows; seen++)
+			if(table->row[seen]->open == row->open
+			   && !asn1p_ioc_row_match(table->row[seen], row))
+				break;
+		if(seen < table->rows) {
+			asn1p_ioc_row_t *kept = table->row[seen];
+			for(size_t c = 0; c < row->columns; c++)
+				kept->column[c].open |= row->column[c].open;
+			asn1p_ioc_row_delete(row);
+		} else {
+			asn1p_ioc_table_add(table, row);
+		}
 	}
 	table->root_rows = table->rows;
 	table->state = 2;

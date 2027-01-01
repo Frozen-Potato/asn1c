@@ -1,0 +1,32 @@
+
+-- OK: Everything is fine
+
+-- Extension additions whose order is not constrained (X.680 27.3, 29.7 are
+-- about SET and CHOICE additions; where an untagged CHOICE has several tags,
+-- only one whose tags are all smaller is refused).
+
+ModuleAdditionOrderAccepted
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2857 }
+DEFINITIONS IMPLICIT TAGS ::= BEGIN
+
+CL ::= CLASS { &Type }
+
+A ::= SEQUENCE { a [0] NULL, ..., b [3] NULL, c [2] NULL }
+
+B ::= CHOICE { b [3] NULL, a [2] NULL, ..., c [4] NULL }
+
+C ::= CHOICE { a [0] NULL, ..., b [5] NULL,
+	c CHOICE { d [1] NULL, e [9] NULL } }
+
+D ::= CHOICE { a [0] NULL, ..., c BOOLEAN, b UTF8String, d [1] NULL }
+
+E ::= SET { d [9] NULL, e [2] NULL }
+
+F ::= SET { a [0] NULL, ..., COMPONENTS OF E }
+
+P{X} ::= CHOICE { a [0] NULL, ..., b [5] NULL, c [6] X }
+
+G ::= P{BOOLEAN}
+
+END

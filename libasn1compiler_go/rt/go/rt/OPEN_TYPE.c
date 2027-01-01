@@ -249,6 +249,7 @@ OPEN_TYPE_try_rows(const asn_codec_ctx_t *opt_codec_ctx,
         OPEN_TYPE_rows(elm->encoding_constraints.ioc_key);
     asn_type_selector_result_t first, selected;
     asn_type_selector_result_t decoded = {0, 0, 0, 0, 0, 0};
+    asn_type_selector_result_t unlisted = {0, 0, 0, 0, 0, 0};
     asn_dec_rval_t rv, failed = {RC_FAIL, 0};
 #ifndef ASN_DISABLE_PER_SUPPORT
     asn_per_data_t start;
@@ -296,6 +297,15 @@ OPEN_TYPE_try_rows(const asn_codec_ctx_t *opt_codec_ctx,
             /* the next alternative which was not tried */
             do {
                 selected = rows(td, holder, &row);
+                /* <T>_PR_unknown (an extensible linked set, X.681 12.5,
+                 * 12.9) is only for a value no listed type decodes */
+                if(selected.presence_index == elm->type->elements_count
+                   && !selected.type_descriptor->tags_count
+                   && OPEN_TYPE_has_unknown(elm->type)) {
+                    unlisted = selected;
+                    selected.presence_index = 0;
+                    break;
+                }
             } while(selected.presence_index
                     && (selected.presence_index == first.presence_index
                         || open_type_tried(rows, td, holder,
@@ -305,7 +315,16 @@ OPEN_TYPE_try_rows(const asn_codec_ctx_t *opt_codec_ctx,
         if(decoded.presence_index || !strict) break;
     }
 
-    if(!decoded.presence_index) return failed;
+    if(!decoded.presence_index) {
+        if(!unlisted.presence_index) return failed;
+#ifndef ASN_DISABLE_PER_SUPPORT
+        if(pd) *pd = start;
+#endif
+        rv = try_f(args, &unlisted, 0);
+        if(rv.code == RC_OK) goto accept;
+        open_type_drop(elm, sptr, slot);
+        return rv.code == RC_WMORE ? rv : failed;
+    }
 #ifndef ASN_DISABLE_PER_SUPPORT
     if(pd) *pd = start;
 #endif

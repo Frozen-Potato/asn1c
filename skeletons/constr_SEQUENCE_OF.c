@@ -6,6 +6,29 @@
 #include <asn_internal.h>
 #include <constr_SEQUENCE_OF.h>
 #include <asn_SEQUENCE_OF.h>
+#include <constr_SEQUENCE.h>    /* SEQUENCE_OUTER_MEMBER() */
+
+/*
+ * An element of a list whose member may be typed by a component outside it:
+ * encode what SEQUENCE_outer_member() gives for it.
+ */
+static SEQUENCE_OUTER_FN asn_enc_rval_t
+SEQUENCE_OF__der_outer(const asn_TYPE_descriptor_t *td, const void *sptr,
+                       const void *memb_ptr, asn_app_consume_bytes_f *cb,
+                       void *app_key) {
+	asn_TYPE_member_t *elm = td->elements;
+	const void *memb = SEQUENCE_outer_member(elm, memb_ptr, sptr);
+	asn_enc_rval_t erval;
+	if(!memb) ASN__ENCODE_FAILED;
+	erval = elm->type->op->der_encoder(elm->type, memb,
+		elm->tag_mode, elm->tag, cb, app_key);
+	if(memb != memb_ptr) {
+		SEQUENCE_OUTER_FREE(memb);
+		/* a failure may point into the temporary copy */
+		if(erval.encoded == -1) ASN__ENCODE_FAILED;
+	}
+	return erval;
+}
 
 /*
  * The DER encoder of the SEQUENCE OF type.
@@ -29,9 +52,10 @@ SEQUENCE_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *ptr,
 	for(edx = 0; edx < list->count; edx++) {
 		void *memb_ptr = list->array[edx];
 		if(!memb_ptr) continue;
-		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
-			elm->tag_mode, elm->tag,
-			0, 0);
+		erval = SEQUENCE_OUTER(elm)
+			? SEQUENCE_OF__der_outer(td, ptr, memb_ptr, 0, 0)
+			: elm->type->op->der_encoder(elm->type, memb_ptr,
+				elm->tag_mode, elm->tag, 0, 0);
 		if(erval.encoded == -1)
 			return erval;
 		computed_size += erval.encoded;
@@ -63,9 +87,10 @@ SEQUENCE_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *ptr,
 	for(edx = 0; edx < list->count; edx++) {
 		void *memb_ptr = list->array[edx];
 		if(!memb_ptr) continue;
-		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
-			elm->tag_mode, elm->tag,
-			cb, app_key);
+		erval = SEQUENCE_OUTER(elm)
+			? SEQUENCE_OF__der_outer(td, ptr, memb_ptr, cb, app_key)
+			: elm->type->op->der_encoder(elm->type, memb_ptr,
+				elm->tag_mode, elm->tag, cb, app_key);
 		if(erval.encoded == -1)
 			return erval;
 		encoding_size += erval.encoded;
@@ -112,11 +137,23 @@ SEQUENCE_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr,
 
         if(mname) {
             if(!xcan) ASN__TEXT_INDENT(1, ilevel);
-            tmper = xer_encode_element(td, sptr, mname, elm->type, memb_ptr,
+            const void *memb =
+                SEQUENCE_OUTER_MEMBER(elm, memb_ptr, list);
+            int copied = memb != memb_ptr;
+            if(!memb) ASN__ENCODE_FAILED;
+            tmper = xer_encode_element(td, sptr, mname, elm->type, memb,
                                        ilevel + 1, flags, cb, app_key);
+            if(copied) SEQUENCE_OUTER_FREE(memb);
+            if(tmper.encoded == -1 && copied) ASN__ENCODE_FAILED;
         } else {
-            tmper = elm->type->op->xer_encoder(elm->type, memb_ptr,
+            const void *memb =
+                SEQUENCE_OUTER_MEMBER(elm, memb_ptr, list);
+            int copied = memb != memb_ptr;
+            if(!memb) ASN__ENCODE_FAILED;
+            tmper = elm->type->op->xer_encoder(elm->type, memb,
                                                ilevel + 1, flags, cb, app_key);
+            if(copied) SEQUENCE_OUTER_FREE(memb);
+            if(tmper.encoded == -1 && copied) ASN__ENCODE_FAILED;
         }
         if(tmper.encoded == -1) return tmper;
         er.encoded += tmper.encoded;
@@ -209,10 +246,13 @@ SEQUENCE_OF_encode_uper(const asn_TYPE_descriptor_t *td,
 
         for(edx = encoded_edx; edx < encoded_edx + may_encode; edx++) {
             void *memb_ptr = list->array[edx];
+            const void *memb;
             if(!memb_ptr) ASN__ENCODE_FAILED;
+            memb = SEQUENCE_OUTER_MEMBER(elm, memb_ptr, list);
+            if(!memb) ASN__ENCODE_FAILED;
             er = elm->type->op->uper_encoder(
-                elm->type, elm->encoding_constraints.per_constraints, memb_ptr,
-                po);
+                elm->type, elm->encoding_constraints.per_constraints, memb, po);
+            if(memb != memb_ptr) SEQUENCE_OUTER_FREE(memb);
             if(er.encoded == -1) ASN__ENCODE_FAILED;
         }
 
@@ -288,9 +328,13 @@ SEQUENCE_OF_encode_aper(const asn_TYPE_descriptor_t *td,
 
 		while(mayEncode--) {
 			void *memb_ptr = list->array[seq++];
+			const void *memb;
 			if(!memb_ptr) ASN__ENCODE_FAILED;
+			memb = SEQUENCE_OUTER_MEMBER(elm, memb_ptr, list);
+			if(!memb) ASN__ENCODE_FAILED;
 			er = elm->type->op->aper_encoder(elm->type,
-				elm->encoding_constraints.per_constraints, memb_ptr, po);
+				elm->encoding_constraints.per_constraints, memb, po);
+			if(memb != memb_ptr) SEQUENCE_OUTER_FREE(memb);
 			if(er.encoded == -1)
 				ASN__ENCODE_FAILED;
 		}
