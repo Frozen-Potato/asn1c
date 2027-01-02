@@ -1085,6 +1085,7 @@ asn1c_ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct) {
 }
 
 int asn1c_ioc_further_only;
+int asn1c_row_tests_emitted;
 
 /*
  * The cell as the table holds it. For a further table constraint a value

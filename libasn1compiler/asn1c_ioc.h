@@ -153,6 +153,8 @@ int asn1c_ioc_column_supported(arg_t *arg, const asn1p_ioc_table_t *ioct,
 /* Set while a further table constraint's table is written: values which
  * cannot be written are left out of it */
 extern int asn1c_ioc_further_only;
+/* A check of row types includes OPEN_TYPE_raw.h: the Go runtime copies it */
+extern int asn1c_row_tests_emitted;
 
 /* asn1compiler.c */
 asn1p_expr_t *asn1c_written_table(arg_t *arg, asn1p_expr_t *context,

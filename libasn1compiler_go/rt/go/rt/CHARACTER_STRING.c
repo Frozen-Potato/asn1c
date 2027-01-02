@@ -271,11 +271,14 @@ asn_TYPE_operation_t asn_OP_CHARACTER_STRING = {
     0,  /* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
     SEQUENCE_decode_jer,
-    SEQUENCE_encode_jer
+    SEQUENCE_encode_jer,
 #else
     0,
-    0
+    0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+    0,    /* default_cmp */
+    0,    /* jer_produces_null */
+    SEQUENCE_encode_der
 };
 
 /* The XML tag name of CHARACTER STRING without a name is SEQUENCE (X.680 12.36) */

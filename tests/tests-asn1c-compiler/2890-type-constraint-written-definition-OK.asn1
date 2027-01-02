@@ -1,0 +1,21 @@
+
+-- OK: Everything is fine
+
+-- X.680 51.6; X.682 10.6 a: a type constraint of a component with a
+-- component relation which names a subtype of the type of a row.
+
+ModuleTypeConstraintSubtype DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+
+	Rec ::= SEQUENCE { a INTEGER }
+	Narrow ::= Rec (WITH COMPONENTS { a (0..5) })
+
+	Rows CL ::= { {ID 1 T Rec} | {ID 2 T BOOLEAN} }
+
+	T ::= SEQUENCE {
+		id	CL.&id ({Rows}),
+		v	CL.&T ({Rows}{@id}) (Narrow)
+	}
+
+END

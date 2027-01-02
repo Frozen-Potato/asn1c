@@ -1,0 +1,17 @@
+
+-- X.682 10.6 a, 10.20: a constraint of a type of a further object set is
+-- checked; the generated package of such a module builds.
+
+ModuleFurtherRowCheck DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+
+	All CL ::= { {ID 1 T INTEGER} | {ID 2 T BOOLEAN} }
+	Small CL ::= { {ID 1 T INTEGER (0..5)} | {ID 2 T BOOLEAN} }
+
+	Msg ::= SEQUENCE {
+		id	CL.&id ({All}),
+		v	CL.&T ({All}{@id}) ({Small})
+	}
+
+END

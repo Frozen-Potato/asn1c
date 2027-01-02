@@ -1264,6 +1264,174 @@ oc_definition_test(struct oc *oc, asn1p_expr_t *type, asn1p_expr_t *term) {
 }
 
 /*
+ * The constraints which the type "u" of a row adds to "v", a type written
+ * again with the same components, which asn1c_same_type() has told (X.682
+ * 10.6 a: a value of the row's type has to satisfy them).  They are
+ * those of a further inner subtype of v, which reads the components by name,
+ * so the C types of the two definitions do not matter.  Returns 0 with *out,
+ * NULL where nothing is added, and -1 where it cannot be told.
+ */
+static int
+oc_row_added(struct oc *oc, asn1p_expr_t *u, asn1p_expr_t *v, int depth,
+	     asn1p_constraint_t **out) {
+	asn1p_expr_t *tu = term_of(oc->arg, u);
+	asn1p_expr_t *tv = term_of(oc->arg, v);
+	asn1p_constraint_t *all, *comps = NULL;
+	asn1p_expr_t *e, *mu, *mv;
+	int i;
+
+	*out = NULL;
+	if(depth > 16 || !tu || !tv || tu->expr_type != tv->expr_type
+	   || asn1c_is_open_value(oc->arg, tu)
+	   || tu->expr_type == ASN_CONSTR_OPEN_TYPE
+	   || (tu->expr_type == ASN_BASIC_ENUMERATED
+	       && !oc_same_enumeration(oc, tu, tv)))
+		return -1;
+	all = asn1p_constraint_new(u->_lineno, u->module);
+	if(!all) return -1;
+	all->type = ACT_CA_SET;
+	for(i = 0, e = u; i < 100 && e; i++) {
+		asn1p_constraint_t *c = e->combined_constraints
+			? e->combined_constraints : e->constraints;
+		if(e->rhs_pspecs) goto unknown;
+		if(c && !oc_definition_extensible(c))
+			asn1p_constraint_insert(all, asn1p_constraint_clone(c));
+		e = e->expr_type == A1TC_REFERENCE ? oc_referred(oc->arg, e)
+						   : NULL;
+	}
+	if(tu != tv && (tu->expr_type & ASN_CONSTR_MASK)) {
+		int list = is_list_type(tu->expr_type);
+		comps = asn1p_constraint_new(u->_lineno, u->module);
+		if(!comps) goto unknown;
+		comps->type = list ? ACT_CT_WCOMP : ACT_CT_WCOMPS;
+		if(!list) {
+			asn1p_constraint_t *ext =
+				asn1p_constraint_new(u->_lineno, u->module);
+			if(!ext) goto unknown;
+			ext->type = ACT_EL_EXT;
+			asn1p_constraint_insert(comps, ext);
+		}
+		mu = TQ_FIRST(&tu->members);
+		mv = TQ_FIRST(&tv->members);
+		for(;;) {
+			asn1p_constraint_t *one, *named;
+			asn1p_ref_t *ref;
+			while(mu && mu->expr_type == A1TC_EXTENSIBLE)
+				mu = TQ_NEXT(mu, next);
+			while(mv && mv->expr_type == A1TC_EXTENSIBLE)
+				mv = TQ_NEXT(mv, next);
+			if(!mu || !mv) break;
+			/* (a SET or CHOICE may be written in another order) */
+			if(!list && (!mu->Identifier || !mv->Identifier
+				     || strcmp(mu->Identifier, mv->Identifier)))
+				goto unknown;
+			if(oc_row_added(oc, mu, mv, depth + 1, &one))
+				goto unknown;
+			if(one && list) {
+				asn1p_constraint_insert(comps, one);
+			} else if(one) {
+				named = asn1p_constraint_new(mu->_lineno, mu->module);
+				ref = asn1p_ref_new(mu->_lineno, mu->module);
+				if(!named || !ref
+				   || asn1p_ref_add_component(ref, mu->Identifier,
+							      RLT_lowercase))
+					goto unknown;
+				named->type = ACT_EL_VALUE;
+				named->value = asn1p_value_fromref(ref, 0);
+				asn1p_constraint_insert(named, one);
+				asn1p_constraint_insert(comps, named);
+			}
+			mu = TQ_NEXT(mu, next);
+			mv = TQ_NEXT(mv, next);
+		}
+		if(mu || mv) goto unknown;
+		if(comps->el_count > (list ? 0 : 1))
+			asn1p_constraint_insert(all, comps);
+		else
+			asn1p_constraint_free(comps);
+		comps = NULL;
+	}
+	if(all->el_count)
+		*out = all;
+	else
+		asn1p_constraint_free(all);
+	return 0;
+unknown:
+	asn1p_constraint_free(comps);
+	asn1p_constraint_free(all);
+	return -1;
+}
+
+/*
+ * The test of "v", a value of the type "alt", against the type of another row
+ * which is not its definition: what that type adds.  NULL when nothing, or
+ * when it cannot be told (oc->unchecked then says why).
+ */
+static char *
+oc_written_again_test(struct oc *oc, asn1p_expr_t *type, asn1p_expr_t *term,
+		      asn1p_expr_t *aterm) {
+	arg_t tmp = *oc->arg;
+	asn1p_constraint_t *added;
+	asn1p_expr_t *copy;
+	const char *inner;
+	char check[64];
+
+	if(term->expr_type == ASN_BASIC_ENUMERATED) {
+		/* every value is one of an extensible type, else one of its
+		 * items; an item is known by its name and number */
+		const asn1p_expr_t *m, *n;
+		char *test = NULL, *one;
+		if((oc->arg->flags & A1C_USE_WIDE_TYPES) || type != term
+		   || term->constraints || aterm->expr_type != term->expr_type)
+			goto unknown;
+		TQ_FOR(m, &(term->members), next) {
+			if(m->expr_type == A1TC_EXTENSIBLE) continue;
+			TQ_FOR(n, &(aterm->members), next) {
+				if(n->expr_type == A1TC_EXTENSIBLE) continue;
+				if(!m->Identifier || !n->Identifier || !m->value
+				   || !n->value || m->value->type != ATV_INTEGER
+				   || n->value->type != ATV_INTEGER
+				   || (!strcmp(m->Identifier, n->Identifier)
+				       != (m->value->value.v_integer
+					   == n->value->value.v_integer)))
+					goto unknown;
+			}
+		}
+		if(oc_enum_extensible(term)) return NULL;
+		TQ_FOR(m, &(term->members), next) {
+			one = asn1c_strprintf("%s%s*(const asn_int_t *)v == %s",
+				test ? test : "", test ? " || " : "",
+				asn1p_itoa(m->value->value.v_integer));
+			free(test);
+			test = one;
+		}
+		one = test ? asn1c_strprintf("(%s)", test) : NULL;
+		free(test);
+		return one;
+	unknown:
+		free(test);
+		goto cannot;
+	}
+	if(oc_row_added(oc, type, aterm, 0, &added)) goto cannot;
+	if(!added) return NULL;
+	copy = malloc(sizeof(*copy));
+	if(!copy) goto cannot;
+	*copy = *aterm;
+	copy->constraints = copy->combined_constraints = added;
+	tmp.expr = copy;
+	snprintf(check, sizeof(check), "asn_contained_%d", inner_counter++);
+	asn1c_emit_value_check(&tmp, copy, added, check);
+	inner = asn1c_inner_emit(&tmp, copy, check);
+	if(!inner) inner = check;
+	return asn1c_strprintf("(fill ? asn_inner_fill(vtd, v, %s, 0) "
+		": (void)0,\n\t\t!%s(vtd, v, 0, 0))", inner, inner);
+cannot:
+	oc->unchecked = "another constructed or ENUMERATED type, or "
+		"one with a constraint";
+	return NULL;
+}
+
+/*
  * oc_type() where the type of the value is known: a value of the type of the
  * row is a value of `type` (and is the value `value`) or not.  Tags and the
  * constraints of the row do not change what the values are.  "0" where no
@@ -1336,6 +1504,8 @@ oc_alt_type(struct oc *oc, asn1p_expr_t *type, asn1p_expr_t *term,
 		 * the row are what its own constraints allow (X.682 10.6 a) */
 		if(!value && oc_same_enumeration(oc, term, aterm))
 			return oc_definition_test(oc, type, NULL);
+		if(!value)
+			return oc_written_again_test(oc, type, term, aterm);
 		oc->unchecked = "another constructed or ENUMERATED type, or "
 			"one with a constraint";
 		return NULL;

@@ -20,6 +20,7 @@ SEQUENCE_OF__der_outer(const asn_TYPE_descriptor_t *td, const void *sptr,
 	const void *memb = SEQUENCE_outer_member(elm, memb_ptr, sptr);
 	asn_enc_rval_t erval;
 	if(!memb) ASN__ENCODE_FAILED;
+	ASN__DER_FOR_MEMBER(elm->type, cb, app_key);
 	erval = elm->type->op->der_encoder(elm->type, memb,
 		elm->tag_mode, elm->tag, cb, app_key);
 	if(memb != memb_ptr) {
@@ -42,39 +43,58 @@ SEQUENCE_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *ptr,
 	size_t computed_size = 0;
 	ssize_t encoding_size = 0;
 	asn_enc_rval_t erval = {0,0,0};
+	asn__der_pass_t *pass = ASN__DER_PASS(cb, app_key);
+	asn_app_consume_bytes_f *out = ASN__DER_OUTPUT(pass, cb);
+	asn_app_consume_bytes_f *mcb = cb;	/* for the elements */
+	void *mkey = app_key;
+	asn_app_consume_bytes_f *scb;		/* and when sizing them */
+	void *skey;
+	size_t slot = 0; /* the kept length, or where to keep it */
+	int kept;
 	int edx;
 
-	ASN_DEBUG("Estimating size of SEQUENCE OF %s", td->name);
+	if(cb && !pass) {
+		asn_enc_rval_t passed = {0,0,0}; /* keeps the loops as they were */
+		if(asn__der_two_passes(SEQUENCE_OF_encode_der, td, ptr, tag_mode,
+	                          tag, cb, app_key, &passed))
+			return passed;
+	}
+	ASN__DER_FOR_MEMBER(elm->type, mcb, mkey);
+	scb = pass ? mcb : 0;
+	skey = pass ? mkey : 0;
 
 	/*
 	 * Gather the length of the underlying members sequence.
 	 */
-	for(edx = 0; edx < list->count; edx++) {
-		void *memb_ptr = list->array[edx];
-		if(!memb_ptr) continue;
-		erval = SEQUENCE_OUTER(elm)
-			? SEQUENCE_OF__der_outer(td, ptr, memb_ptr, 0, 0)
-			: elm->type->op->der_encoder(elm->type, memb_ptr,
-				elm->tag_mode, elm->tag, 0, 0);
-		if(erval.encoded == -1)
-			return erval;
-		computed_size += erval.encoded;
+	kept = asn__der_length(pass, &slot);
+	if(kept < 0) goto failed;
+	if(kept) computed_size = slot;
+	if(!kept) {
+		ASN_DEBUG("Estimating size of SEQUENCE OF %s", td->name);
+		for(edx = 0; edx < list->count; edx++) {
+			void *memb_ptr = list->array[edx];
+			if(!memb_ptr) continue;
+			asn_enc_rval_t one = SEQUENCE_OUTER(elm)
+				? SEQUENCE_OF__der_outer(td, ptr, memb_ptr,
+					pass ? cb : 0, pass ? app_key : 0)
+				: elm->type->op->der_encoder(elm->type, memb_ptr,
+					elm->tag_mode, elm->tag, scb, skey);
+			if(one.encoded == -1)
+				return one;
+			computed_size += one.encoded;
+		}
+		asn__der_keep(pass, slot, computed_size);
 	}
 
 	/*
 	 * Encode the TLV for the sequence itself.
 	 */
 	encoding_size = der_write_tags(td, computed_size, tag_mode, 1, tag,
-		cb, app_key);
-	if(encoding_size == -1) {
-		erval.encoded = -1;
-		erval.failed_type = td;
-		erval.structure_ptr = ptr;
-		return erval;
-	}
+		out, app_key);
+	if(encoding_size == -1) goto failed;
 
 	computed_size += encoding_size;
-	if(!cb) {
+	if(!out) {
 		erval.encoded = computed_size;
 		ASN__ENCODED_OK(erval);
 	}
@@ -87,13 +107,13 @@ SEQUENCE_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *ptr,
 	for(edx = 0; edx < list->count; edx++) {
 		void *memb_ptr = list->array[edx];
 		if(!memb_ptr) continue;
-		erval = SEQUENCE_OUTER(elm)
+		asn_enc_rval_t one = SEQUENCE_OUTER(elm)
 			? SEQUENCE_OF__der_outer(td, ptr, memb_ptr, cb, app_key)
 			: elm->type->op->der_encoder(elm->type, memb_ptr,
-				elm->tag_mode, elm->tag, cb, app_key);
-		if(erval.encoded == -1)
-			return erval;
-		encoding_size += erval.encoded;
+				elm->tag_mode, elm->tag, mcb, mkey);
+		if(one.encoded == -1)
+			return one;
+		encoding_size += one.encoded;
 	}
 
 	if(computed_size != (size_t)encoding_size) {
@@ -109,6 +129,11 @@ SEQUENCE_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *ptr,
 		erval.failed_type = 0;
 	}
 
+	return erval;
+failed:
+	erval.encoded = -1;
+	erval.failed_type = td;
+	erval.structure_ptr = ptr;
 	return erval;
 }
 
@@ -438,6 +463,8 @@ asn_TYPE_operation_t asn_OP_SEQUENCE_OF = {
 	0,
 	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
-	SEQUENCE_OF_default_cmp
+	SEQUENCE_OF_default_cmp,
+	0,	/* jer_produces_null */
+	SEQUENCE_OF_encode_der
 };
 

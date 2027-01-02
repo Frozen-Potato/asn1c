@@ -58,6 +58,7 @@
 
 #include "asn1c_internal.h"
 #include "asn1c_misc.h"
+#include "asn1c_ioc.h"
 
 #include "go_constructs.h"
 #include "go_conv.h"
@@ -1961,7 +1962,8 @@ go_conv_emit(const char *go_outdir, const char *go_rt_module) {
         /* OPEN_TYPE_raw.h, only when a value is kept as its encoding: an
          * open type whose type nothing selects, or the Unknown
          * alternative (-fopen-type-unknown over an extensible set) */
-        if((conv_uses_open_type_raw() || conv_uses_choice_unknown())
+        if((conv_uses_open_type_raw() || conv_uses_choice_unknown()
+            || asn1c_row_tests_emitted)
            && conv_copy_skel_header(rtdir, "OPEN_TYPE_raw.h") < 0) {
             free(rtdir);
             return -1;

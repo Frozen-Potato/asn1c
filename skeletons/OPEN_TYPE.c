@@ -38,11 +38,14 @@ asn_TYPE_operation_t asn_OP_OPEN_TYPE = {
 	0,	/* Use generic outmost tag fetcher */
 #if !defined(ASN_DISABLE_JER_SUPPORT)
 	OPEN_TYPE_decode_jer,
-	OPEN_TYPE_encode_jer
+	OPEN_TYPE_encode_jer,
 #else
 	0,
-	0
+	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
+	0,	/* default_cmp */
+	0,	/* jer_produces_null */
+	OPEN_TYPE_encode_der
 };
 
 const char OPEN_TYPE_outer_late = 0;

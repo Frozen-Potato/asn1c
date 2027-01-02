@@ -1,0 +1,32 @@
+
+-- OK: Everything is fine
+
+-- X.682 10.6 a, 10.20: a type of a further object set which is written again
+-- with the same components as the type of the first set adds its constraints.
+
+ModuleFurtherWrittenAgain DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX {ID &id T &T}
+Small ::= INTEGER (0..5)
+Rec ::= SEQUENCE { a INTEGER, b SEQUENCE OF OCTET STRING OPTIONAL, c CHOICE { d INTEGER, e IA5String } OPTIONAL }
+S CL ::= { {ID 1 T Rec} | {ID 2 T ENUMERATED {x, y, z}} | {ID 3 T SEQUENCE OF SEQUENCE { a INTEGER }}
+  | {ID 4 T ENUMERATED {x, y, ...}} | {ID 5 T SEQUENCE {a INTEGER, ...}} | {ID 6 T SET {a BOOLEAN, n INTEGER}} | {ID 7 T SEQUENCE {a INTEGER}} }
+S2 CL ::= {
+  {ID 1 T SEQUENCE { a Small, b SEQUENCE (SIZE(1..2)) OF OCTET STRING (SIZE(1)) OPTIONAL, c CHOICE { d INTEGER (10..20), e IA5String (FROM("a".."c")) } OPTIONAL }}
+  | {ID 2 T ENUMERATED {x, y}} | {ID 3 T SEQUENCE (SIZE(1)) OF SEQUENCE { a INTEGER (0..5) }}
+  | {ID 4 T ENUMERATED {x, y}} | {ID 5 T SEQUENCE {a INTEGER (0..5), ...}} | {ID 6 T SET {a BOOLEAN, n INTEGER (1..9)}} | {ID 7 T SEQUENCE {b INTEGER (0..5)}} }
+TA ::= SEQUENCE { id CL.&id ({S}), v CL.&T ({S}{@id}) ({S2}) }
+
+hi INTEGER ::= 7
+V ::= CL
+Tree ::= SEQUENCE { n INTEGER, kids SEQUENCE OF Tree OPTIONAL }
+Plain ::= SEQUENCE { a INTEGER, o OCTET STRING, t PrintableString, k V.&id ({VS}), bits BIT STRING {p(0)} OPTIONAL, d INTEGER DEFAULT 3 }
+VS V ::= { {ID 1 T NULL} | {ID 2 T NULL} }
+Q CL ::= { {ID 1 T Plain} | {ID 2 T Tree} | {ID 3 T SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL }} | {ID 4 T CHOICE { a INTEGER, b BOOLEAN }} | {ID 5 T SET OF INTEGER} }
+Q2 CL ::= {
+  {ID 1 T SEQUENCE { a INTEGER (MIN..hi), o OCTET STRING (CONTAINING INTEGER), t PrintableString (PATTERN "a*"), k V.&id ({VS}), bits BIT STRING {p(0)} (SIZE(1..2)) OPTIONAL, d INTEGER (1..5) DEFAULT 3 }}
+  | {ID 2 T SEQUENCE { n INTEGER (0..9), kids SEQUENCE OF Tree OPTIONAL }}
+  | {ID 3 T SEQUENCE { a INTEGER, b BOOLEAN OPTIONAL } (WITH COMPONENTS {..., b ABSENT})}
+  | {ID 4 T CHOICE { a INTEGER (0..5), b BOOLEAN (TRUE) }}
+  | {ID 5 T SET (SIZE(1..2)) OF INTEGER (1|3|5)} }
+TB ::= SEQUENCE { id CL.&id ({Q}) ({Q2}), v CL.&T ({Q}{@id}) ({Q2}{@id}) }
+END

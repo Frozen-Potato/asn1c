@@ -787,38 +787,59 @@ SET__encode_der_comps(const asn_TYPE_descriptor_t *td, const void *sptr,
                       void *app_key) {
 	size_t computed_size = 0;
 	asn_enc_rval_t er = {0,0,0};
+	asn__der_pass_t *pass = ASN__DER_PASS(cb, app_key);
+	asn_app_consume_bytes_f *out = ASN__DER_OUTPUT(pass, cb);
+	size_t slot = 0; /* the kept length, or where to keep it */
 	ssize_t ret;
 	size_t i;
+	int kept;
+
+	/* the passes with kept lengths visit the components in one order */
+	if(pass) qsort(comps, n, sizeof(comps[0]), SET__der_comp_cmp);
 
 	/*
 	 * Gather the length of the underlying members sequence.
 	 */
-	for(i = 0; i < n; i++) {
-		asn_enc_rval_t tmper = comps[i].elm->type->op->der_encoder(
-			comps[i].elm->type, comps[i].ptr, comps[i].elm->tag_mode,
-			comps[i].elm->tag, 0, 0);
-		if(tmper.encoded == -1) {
-			return tmper;
+	kept = asn__der_length(pass, &slot);
+	if(kept < 0) ASN__ENCODE_FAILED;
+	if(kept) computed_size = slot;
+	if(!kept) {
+		for(i = 0; i < n; i++) {
+			asn_app_consume_bytes_f *mcb = pass ? cb : 0;
+			void *mkey = pass ? app_key : 0;
+			asn_enc_rval_t tmper;
+			ASN__DER_FOR_MEMBER(comps[i].elm->type, mcb, mkey);
+			tmper = comps[i].elm->type->op->der_encoder(
+				comps[i].elm->type, comps[i].ptr,
+				comps[i].elm->tag_mode, comps[i].elm->tag,
+				mcb, mkey);
+			if(tmper.encoded == -1) {
+				/* sorted here: maybe not the first to fail */
+				asn__der_redo(pass);
+				return tmper;
+			}
+			computed_size += tmper.encoded;
 		}
-		computed_size += tmper.encoded;
+		asn__der_keep(pass, slot, computed_size);
 	}
 
 	/*
 	 * DER puts the components in the canonical order of their tags
 	 * (X.690 10.3), those of a [[ ]] group among the others.
 	 */
-	qsort(comps, n, sizeof(comps[0]), SET__der_comp_cmp);
+	if(!pass) qsort(comps, n, sizeof(comps[0]), SET__der_comp_cmp);
 
 	/*
 	 * Encode the TLV for the sequence itself.
 	 */
-	ret = der_write_tags(td, computed_size, tag_mode, 1, tag, cb, app_key);
+	ret = der_write_tags(td, computed_size, tag_mode, 1, tag,
+		out, app_key);
 	if(ret == -1) {
 		ASN__ENCODE_FAILED;
 	}
 	er.encoded = computed_size + ret;
 
-	if(!cb) {
+	if(!out) {
 		ASN__ENCODED_OK(er);
 	}
 
@@ -826,9 +847,13 @@ SET__encode_der_comps(const asn_TYPE_descriptor_t *td, const void *sptr,
 	 * Encode all members.
 	 */
 	for(i = 0; i < n; i++) {
-		asn_enc_rval_t tmper = comps[i].elm->type->op->der_encoder(
+		asn_app_consume_bytes_f *mcb = cb;
+		void *mkey = app_key;
+		asn_enc_rval_t tmper;
+		ASN__DER_FOR_MEMBER(comps[i].elm->type, mcb, mkey);
+		tmper = comps[i].elm->type->op->der_encoder(
 			comps[i].elm->type, comps[i].ptr, comps[i].elm->tag_mode,
-			comps[i].elm->tag, cb, app_key);
+			comps[i].elm->tag, mcb, mkey);
 		if(tmper.encoded == -1) {
 			return tmper;
 		}
@@ -855,6 +880,13 @@ SET_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr, int tag_mode,
 	size_t ncopies = 0;
 
 	if(!sptr) ASN__ENCODE_FAILED;
+
+	if(cb && cb != asn__der_pass_cb) {
+		asn_enc_rval_t passed = {0,0,0}; /* keeps the loops as they were */
+		if(asn__der_two_passes(SET_encode_der, td, sptr, tag_mode, tag, cb,
+		                       app_key, &passed))
+			return passed;
+	}
 
 	comps = (SET__der_comp_t *)CALLOC(SET__der_max_comps(td) + 1,
 		sizeof(SET__der_comp_t));
@@ -3115,7 +3147,9 @@ asn_TYPE_operation_t asn_OP_SET = {
 	0,
 	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
-	SET_default_cmp
+	SET_default_cmp,
+	0,	/* jer_produces_null */
+	SET_encode_der
 };
 
 

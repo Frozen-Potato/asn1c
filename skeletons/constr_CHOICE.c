@@ -502,23 +502,39 @@ CHOICE__der_alternative(const asn_TYPE_descriptor_t *td, const void *sptr,
                         asn_app_consume_bytes_f *cb, void *app_key,
                         struct choice_tag *outer) {
 	asn_enc_rval_t erval = {0,0,0};
+	asn__der_pass_t *pass = ASN__DER_PASS(cb, app_key);
+	asn_app_consume_bytes_f *out = ASN__DER_OUTPUT(pass, cb);
+	asn_app_consume_bytes_f *mcb = cb;
+	void *mkey = app_key;
+	size_t length = 0;
 	ssize_t headers = 0;
 
 	if(elm->type->op->der_encoder == CHOICE_encode_der)
 		return CHOICE__encode_der(elm->type, memb_ptr, elm->tag_mode,
 		                          elm->tag, cb, app_key, outer);
 
+	ASN__DER_FOR_MEMBER(elm->type, mcb, mkey);
+
 	if(outer) {
-		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
-			elm->tag_mode, elm->tag, 0, 0);
-		if(erval.encoded < 0) return erval;
-		headers = CHOICE__write_tags(outer, erval.encoded, cb, app_key);
+		int kept = asn__der_length(pass, &length);
+		if(kept < 0) ASN__ENCODE_FAILED;
+		if(!kept) {
+			erval = elm->type->op->der_encoder(elm->type, memb_ptr,
+				elm->tag_mode, elm->tag,
+				pass ? mcb : 0, pass ? mkey : 0);
+			if(erval.encoded < 0) return erval;
+			asn__der_keep(pass, length, erval.encoded);
+			length = erval.encoded;
+		}
+		headers = CHOICE__write_tags(outer, length,
+			out, app_key);
 		if(headers < 0) ASN__ENCODE_FAILED;
 	}
-	if(cb || !outer) {
+	if(out || !outer) {
 		erval = elm->type->op->der_encoder(elm->type, memb_ptr,
-			elm->tag_mode, elm->tag, cb, app_key);
+			elm->tag_mode, elm->tag, mcb, mkey);
 		if(erval.encoded < 0) return erval;
+		if(outer && (size_t)erval.encoded != length) ASN__ENCODE_FAILED;
 	}
 	erval.encoded += headers;
 	return erval;
@@ -610,7 +626,8 @@ CHOICE__encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 
 empty:
 	/* An absent optional alternative contributes only its enclosing tags. */
-	erval.encoded = CHOICE__write_tags(outer, 0, cb, app_key);
+	erval.encoded = CHOICE__write_tags(outer, 0,
+		ASN__DER_OUTPUT(ASN__DER_PASS(cb, app_key), cb), app_key);
 	if(erval.encoded < 0) ASN__ENCODE_FAILED;
 	ASN__ENCODED_OK(erval);
 }
@@ -619,6 +636,12 @@ asn_enc_rval_t
 CHOICE_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
                   int tag_mode, ber_tlv_tag_t tag, asn_app_consume_bytes_f *cb,
                   void *app_key) {
+	asn_enc_rval_t erval;
+
+	if(cb && cb != asn__der_pass_cb
+	   && asn__der_two_passes(CHOICE_encode_der, td, sptr, tag_mode, tag, cb,
+	                          app_key, &erval))
+		return erval;
 	return CHOICE__encode_der(td, sptr, tag_mode, tag, cb, app_key, 0);
 }
 
@@ -2056,5 +2079,7 @@ asn_TYPE_operation_t asn_OP_CHOICE = {
 	0,
 	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
-	CHOICE_default_cmp
+	CHOICE_default_cmp,
+	0,	/* jer_produces_null */
+	CHOICE_encode_der
 };

@@ -16600,6 +16600,44 @@ is_import_name(const asn1p_module_t *module, const char *name,
 	return 0;
 }
 
+/*
+ * A value field of the class itself, selected by fields of the class itself,
+ * has the value of the selected object (X.682 10.19): that a linked object set
+ * is extensible (X.681 12.5, 12.9) says nothing about it. While its selector
+ * is emitted the table is then only as extensible as the written set. Returns
+ * what own_fields_restore() takes back, or NULL.
+ */
+static unsigned char *
+own_fields_only(const asn1c_ioc_table_and_objset_t *tao, size_t for_column,
+                const struct selector_key *keys, size_t nkeys) {
+    asn1p_ioc_table_t *ioct = tao->ioct;
+    unsigned char *saved;
+    size_t r, kn;
+    if(!ioct->rows || !ioct->extensible
+       || strchr(ioct->row[0]->column[for_column].field->Identifier, '.'))
+        return NULL;
+    for(kn = 0; kn < nkeys; kn++)
+        if(strchr(ioct->row[0]->column[keys[kn].column].field->Identifier, '.'))
+            return NULL;
+    saved = malloc(ioct->rows);
+    if(!saved) return NULL;
+    for(r = 0; r < ioct->rows; r++) {
+        saved[r] = ioct->row[r]->open_row;
+        ioct->row[r]->open_row = 0;
+    }
+    ioct->extensible = written_set_extensible(tao);
+    return saved;
+}
+
+static void
+own_fields_restore(asn1p_ioc_table_t *ioct, unsigned char *saved) {
+    size_t r;
+    if(!saved) return;
+    for(r = 0; r < ioct->rows; r++) ioct->row[r]->open_row = saved[r];
+    ioct->extensible = 1;
+    free(saved);
+}
+
 static int
 emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_objset_t *opt_ioc) {
 	int save_target = arg->target->target;
@@ -16833,6 +16871,9 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
     if(column_is_value_set(opt_ioc->ioct, for_column)) value_field = 1;
     /* only an open type has an alternative for an unknown identifier */
     if(value_field) ot_unknown = 0;
+    unsigned char *own_saved = NULL;
+    if(value_field)
+        own_saved = own_fields_only(opt_ioc, (size_t)for_column, keys, nkeys);
     char for_cmp_buf[300];
     const char *for_cmp = NULL;
     if(value_field && !column_is_value_set(opt_ioc->ioct, for_column)) {
@@ -16893,10 +16934,13 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
        || (ot_unknown
            && column_may_be_unlisted(opt_ioc->ioct, for_column, keys, nkeys,
                                      written_set_extensible(opt_ioc)))) {
-        return emit_selector_of_keys(arg, expr, opt_ioc, sel_id, keys, nkeys,
-                                     for_column, for_field, value_field,
-                                     for_cmp, hasDuplicatedVariable,
-                                     ot_unknown, several);
+        int ret = emit_selector_of_keys(arg, expr, opt_ioc, sel_id, keys,
+                                        nkeys, for_column, for_field,
+                                        value_field, for_cmp,
+                                        hasDuplicatedVariable, ot_unknown,
+                                        several);
+        own_fields_restore(opt_ioc->ioct, own_saved);
+        return ret;
     }
 
     if (hasDuplicatedVariable != 0) {
@@ -17141,7 +17185,8 @@ emit_member_type_selector(arg_t *arg, asn1p_expr_t *expr, asn1c_ioc_table_and_ob
         if(!further_selector_name) return -1;
       }
     }
-    
+
+    own_fields_restore(opt_ioc->ioct, own_saved);
     return 0;
 }
 
@@ -17940,6 +17985,7 @@ emit_allowed_types(arg_t *arg, asn1c_ioc_table_and_objset_t *opt_ioc,
 		OUT("\t}\n");
 		OUT("}\n");
 		GEN_INCLUDE_STD("OPEN_TYPE_raw");
+		asn1c_row_tests_emitted = 1;
 	}
 	free(test);
 	*checked = tests;
@@ -18215,6 +18261,11 @@ static void
 emit_relation_type_check(arg_t *arg, const char *cases) {
     OUT("if(sptr) {\n");
     INDENT(+1);
+    /* a test of asn1c_row_type_test() which random filling shares */
+    if(strstr(cases, "fill ?")) {
+        GEN_INCLUDE_STD("asn_inner_component");
+        OUT("const int fill = 0;\n");
+    }
     OUT("unsigned k = CHOICE_variant_get_presence(td, sptr);\n");
     OUT("int ok = 1;\n");
     OUT("if(k > 0 && k <= td->elements_count) {\n");

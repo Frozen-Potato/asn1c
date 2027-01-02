@@ -375,7 +375,7 @@ static void
 SET_OF__encode_sorted_free(struct _el_buffer *el_buf, size_t count) {
     size_t i;
 
-    for(i = 0; i < count; i++) {
+    for(i = 0; el_buf && i < count; i++) {
         FREEMEM(el_buf[i].buf);
     }
 
@@ -392,7 +392,8 @@ enum SET_OF__encode_method {
 static struct _el_buffer *
 SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
                       const asn_anonymous_set_ *list,
-                      enum SET_OF__encode_method method) {
+                      enum SET_OF__encode_method method,
+                      asn__der_pass_t *pass) {
     struct _el_buffer *encoded_els;
     int edx;
 
@@ -420,11 +421,22 @@ SET_OF__encode_sorted(const asn_TYPE_member_t *elm,
 		 * Encode the member into the prepared space.
 		 */
         switch(method) {
-        case SOES_DER:
+        case SOES_DER: {
+            asn_app_consume_bytes_f *mcb = _el_addbytes;
+            void *mkey = encoding_el;
+            asn__der_pass_t to_el;
+            if(pass) { /* the lengths go on into the element's buffer */
+                to_el.lengths = pass->lengths;
+                to_el.cb = _el_addbytes;
+                to_el.key = encoding_el;
+                mcb = asn__der_pass_cb;
+                mkey = &to_el;
+                ASN__DER_FOR_MEMBER(elm->type, mcb, mkey);
+            }
             erval = elm->type->op->der_encoder(elm->type, memb_ptr,
                                                elm->tag_mode, elm->tag,
-                                               _el_addbytes, encoding_el);
-            break;
+                                               mcb, mkey);
+        } break;
         case SOES_CUPER:
             erval = uper_encode(elm->type,
                                 elm->encoding_constraints.per_constraints,
@@ -498,7 +510,22 @@ SET_OF__encode_oer_sorted(const asn_TYPE_member_t *elm,
 
     if(list->count <= 0) return 0;
 
-    encoded_els = SET_OF__encode_sorted(elm, list, SOES_COER);
+    /* one element needs no sorting, hence no buffer */
+    if(list->count == 1 && cb) {
+        const void *item = list->array[0];
+        const void *memb_ptr;
+        asn_enc_rval_t er = {0,0,0};
+        if(!item || !elm->type->op->oer_encoder) return -1;
+        memb_ptr = SEQUENCE_OUTER_MEMBER(elm, item, list);
+        if(!memb_ptr) return -1;
+        er = elm->type->op->oer_encoder(
+            elm->type, elm->encoding_constraints.oer_constraints, memb_ptr, cb,
+            app_key);
+        if(memb_ptr != item) SEQUENCE_OUTER_FREE(memb_ptr);
+        return er.encoded < 0 ? -1 : er.encoded;
+    }
+
+    encoded_els = SET_OF__encode_sorted(elm, list, SOES_COER, 0);
     if(!encoded_els) return -1;
 
     for(edx = 0; edx < list->count; edx++) {
@@ -527,14 +554,28 @@ SET_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
     size_t computed_size = 0;
     ssize_t encoding_size = 0;
     struct _el_buffer *encoded_els;
+    asn__der_pass_t *pass = ASN__DER_PASS(cb, app_key);
+    asn_app_consume_bytes_f *out = ASN__DER_OUTPUT(pass, cb);
+    size_t slot = 0; /* the kept length, or where to keep it */
+    int kept;
     int edx;
 
 	ASN_DEBUG("Estimating size for SET OF %s", td->name);
 
+    if(cb && !pass) {
+        asn_enc_rval_t erval = {0,0,0};
+        if(asn__der_two_passes(SET_OF_encode_der, td, sptr, tag_mode, tag, cb,
+                               app_key, &erval))
+            return erval;
+    }
+
     /*
      * Gather the length of the underlying members sequence.
      */
-    for(edx = 0; edx < list->count; edx++) {
+    kept = asn__der_length(pass, &slot);
+    if(kept < 0) ASN__ENCODE_FAILED;
+    if(kept) computed_size = slot;
+    for(edx = 0; !kept && edx < list->count; edx++) {
         void *memb_ptr = list->array[edx];
         asn_enc_rval_t erval = {0,0,0};
 
@@ -545,27 +586,32 @@ SET_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
                 SEQUENCE_OUTER_MEMBER(elm, memb_ptr, list);
             int copied = memb != memb_ptr;
             if(!memb) ASN__ENCODE_FAILED;
-            erval = elm->type->op->der_encoder(elm->type, memb, elm->tag_mode,
-                                               elm->tag, 0, 0);
+            {
+                asn_app_consume_bytes_f *mcb = pass ? cb : 0;
+                void *mkey = pass ? app_key : 0;
+                ASN__DER_FOR_MEMBER(elm->type, mcb, mkey);
+                erval = elm->type->op->der_encoder(
+                    elm->type, memb, elm->tag_mode, elm->tag, mcb, mkey);
+            }
             if(copied) SEQUENCE_OUTER_FREE(memb);
             if(erval.encoded == -1 && copied) ASN__ENCODE_FAILED;
         }
         if(erval.encoded == -1) return erval;
         computed_size += erval.encoded;
 	}
-
+    if(!kept) asn__der_keep(pass, slot, computed_size);
 
     /*
      * Encode the TLV for the sequence itself.
      */
-    encoding_size =
-        der_write_tags(td, computed_size, tag_mode, 1, tag, cb, app_key);
+    encoding_size = der_write_tags(td, computed_size, tag_mode, 1, tag,
+                                   out, app_key);
     if(encoding_size < 0) {
         ASN__ENCODE_FAILED;
     }
     computed_size += encoding_size;
 
-    if(!cb || list->count == 0) {
+    if(!out || list->count == 0) {
         asn_enc_rval_t erval = {0,0,0};
         erval.encoded = computed_size;
         ASN__ENCODED_OK(erval);
@@ -576,9 +622,30 @@ SET_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
     /*
      * DER mandates dynamic sorting of the SET OF elements
      * according to their encodings. Build an array of the
-     * encoded elements.
+     * encoded elements. One element needs no sorting, hence no buffer.
      */
-    encoded_els = SET_OF__encode_sorted(elm, list, SOES_DER);
+    if(list->count == 1) {
+        const void *item = list->array[0];
+        const void *memb_ptr =
+            item ? SEQUENCE_OUTER_MEMBER(elm, item, list) : 0;
+        asn_app_consume_bytes_f *mcb = cb;
+        void *mkey = app_key;
+        asn_enc_rval_t one = {-1,0,0};
+        if(memb_ptr) {
+            ASN__DER_FOR_MEMBER(elm->type, mcb, mkey);
+            one = elm->type->op->der_encoder(elm->type, memb_ptr,
+                                             elm->tag_mode, elm->tag, mcb,
+                                             mkey);
+            if(memb_ptr != item) SEQUENCE_OUTER_FREE(memb_ptr);
+        }
+        /* the length written before the element is its own */
+        if(one.encoded < 0
+           || computed_size != (size_t)(encoding_size + one.encoded))
+            ASN__ENCODE_FAILED;
+        one.encoded = computed_size;
+        ASN__ENCODED_OK(one);
+    }
+    encoded_els = SET_OF__encode_sorted(elm, list, SOES_DER, pass);
     if(!encoded_els) ASN__ENCODE_FAILED;
 
     /*
@@ -599,7 +666,8 @@ SET_OF_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 
     if(edx == list->count) {
         asn_enc_rval_t erval = {0,0,0};
-        assert(computed_size == (size_t)encoding_size);
+        /* the length written before the elements is theirs */
+        if(computed_size != (size_t)encoding_size) ASN__ENCODE_FAILED;
         erval.encoded = computed_size;
         ASN__ENCODED_OK(erval);
     } else {
@@ -848,10 +916,9 @@ SET_OF_encode_xer(const asn_TYPE_descriptor_t *td, const void *sptr, int ilevel,
 
 	if(!sptr) ASN__ENCODE_FAILED;
 
-	if(xcan) {
-		/* MALLOC(0) may return NULL: an empty SET OF is no failure. */
-		encs = (xer_tmp_enc_t *)MALLOC(
-			(list->count ? list->count : 1) * sizeof(encs[0]));
+	/* one element needs no sorting, hence no buffer */
+	if(xcan && list->count > 1) {
+		encs = (xer_tmp_enc_t *)MALLOC(list->count * sizeof(encs[0]));
 		if(!encs) ASN__ENCODE_FAILED;
 		cb = SET_OF_encode_xer_callback;
 	}
@@ -1277,6 +1344,27 @@ SET_OF__put_bits(asn_per_outp_t *po, const uint8_t *buf, size_t nbits) {
     return asn_put_many_bits(po, buf, (int)nbits);
 }
 
+/*
+ * The only element of a SET OF needs no sorting: encode it where it belongs.
+ */
+static int
+SET_OF__put_only_element(asn_per_outp_t *po, const asn_TYPE_member_t *elm,
+                         const asn_anonymous_set_ *list, int aligned) {
+    per_type_encoder_f *encoder =
+        aligned ? elm->type->op->aper_encoder : elm->type->op->uper_encoder;
+    const void *item = list->array[0];
+    const void *memb_ptr;
+    asn_enc_rval_t er = {0,0,0};
+
+    if(!item || !encoder) return -1;
+    memb_ptr = SEQUENCE_OUTER_MEMBER(elm, item, list);
+    if(!memb_ptr) return -1;
+    er = encoder(elm->type, elm->encoding_constraints.per_constraints,
+                 memb_ptr, po);
+    if(memb_ptr != item) SEQUENCE_OUTER_FREE(memb_ptr);
+    return er.encoded < 0 ? -1 : 0;
+}
+
 asn_enc_rval_t
 SET_OF_encode_uper(const asn_TYPE_descriptor_t *td,
                    const asn_per_constraints_t *constraints, const void *sptr,
@@ -1341,8 +1429,10 @@ SET_OF_encode_uper(const asn_TYPE_descriptor_t *td,
      * Canonical UPER #22.1 mandates dynamic sorting of the SET OF elements
      * according to their encodings. Build an array of the encoded elements.
      */
-    encoded_els = SET_OF__encode_sorted(elm, list, SOES_CUPER);
-    if(!encoded_els) ASN__ENCODE_FAILED;
+    encoded_els = list->count == 1
+                      ? 0
+                      : SET_OF__encode_sorted(elm, list, SOES_CUPER, 0);
+    if(!encoded_els && list->count != 1) ASN__ENCODE_FAILED;
 
     for(encoded_edx = 0; (ssize_t)encoded_edx < list->count;) {
         ssize_t may_encode;
@@ -1361,7 +1451,12 @@ SET_OF_encode_uper(const asn_TYPE_descriptor_t *td,
         }
 
         for(edx = encoded_edx; edx < encoded_edx + may_encode; edx++) {
-            const struct _el_buffer *el = &encoded_els[edx];
+            const struct _el_buffer *el;
+            if(!encoded_els) {
+                if(SET_OF__put_only_element(po, elm, list, 0)) break;
+                continue;
+            }
+            el = &encoded_els[edx];
             if(SET_OF__put_bits(po, el->buf,
                                 (8 * el->length) - el->bits_unused)) {
                 break;
@@ -1470,8 +1565,10 @@ SET_OF_encode_aper(const asn_TYPE_descriptor_t *td,
      * copy them, in that order, into the output stream (see
      * SET_OF__put_aper_element() for the padding).
      */
-    encoded_els = SET_OF__encode_sorted(elm, list, SOES_CAPER);
-    if(!encoded_els) ASN__ENCODE_FAILED;
+    encoded_els = list->count == 1
+                      ? 0
+                      : SET_OF__encode_sorted(elm, list, SOES_CAPER, 0);
+    if(!encoded_els && list->count != 1) ASN__ENCODE_FAILED;
 
     for(seq = -1; seq < list->count;) {
         ssize_t may_encode;
@@ -1487,7 +1584,9 @@ SET_OF_encode_aper(const asn_TYPE_descriptor_t *td,
         }
 
         while(may_encode--) {
-            if(SET_OF__put_aper_element(po, &encoded_els[seq++])) {
+            int edx = seq++;
+            if(encoded_els ? SET_OF__put_aper_element(po, &encoded_els[edx])
+                           : SET_OF__put_only_element(po, elm, list, 1)) {
                 SET_OF__encode_sorted_free(encoded_els, list->count);
                 ASN__ENCODE_FAILED;
             }
@@ -1841,7 +1940,9 @@ asn_TYPE_operation_t asn_OP_SET_OF = {
 	0,
 	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
-	SET_OF_default_cmp
+	SET_OF_default_cmp,
+	0,	/* jer_produces_null */
+	SET_OF_encode_der
 };
 
 

@@ -1,0 +1,35 @@
+
+-- OK: Everything is fine
+
+-- A SET OF with one element, which needs no sorting, also inside open
+-- types, and open types which alternate with SET OFs of two elements.
+
+ModuleSetOfOneOpenTypes
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2882 }
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Chain ::= SEQUENCE {
+		text	OCTET STRING,
+		set	SET OF Chain,
+		...,
+		next	Chain OPTIONAL,
+		pick	Pick OPTIONAL
+	}
+
+	Pick ::= CHOICE {
+		flag	BOOLEAN,
+		...,
+		chain	Chain,
+		bits	SET OF BIT STRING (SIZE(3)),
+		none	SET OF NULL
+	}
+
+	Node ::= SEQUENCE {
+		v	INTEGER,
+		...,
+		kids	SET OF Node
+	}
+
+END

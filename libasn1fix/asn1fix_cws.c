@@ -6373,7 +6373,8 @@ _asn1f_blank_comments(char *t) {
 /*
  * The text without comments, with one space where white space or comments
  * stand between two words (X.680 12.1.4 to 12.1.6, 12.6.1) and none
- * elsewhere. What is in quotes stays. free() the result.
+ * elsewhere. What is in quotes stays, but for the white space which has no
+ * significance there (12.10, 12.12, 12.14.1). free() the result.
  */
 static char *
 _asn1f_canonical_text(const char *t) {
@@ -6395,6 +6396,17 @@ _asn1f_canonical_text(const char *t) {
             out[o++] = ' ';
         gap = 0;
         if(j == i) j = i + 1;
+        if(c == '\'' && j < len && (t[j] == 'B' || t[j] == 'H')) {
+            /* a bstring or hstring (12.10, 12.12) */
+            for(; i < j; i++)
+                if(!isspace((unsigned char)t[i])) out[o++] = t[i];
+        } else if(c == '"') {
+            /* a cstring: no spacing at the line ends (12.14.1) */
+            const size_t n = j - i;
+            memcpy(out + o, t + i, n);
+            o += asn1p_cstring_fold(out + o, n);
+            i = j;
+        }
         while(i < j) out[o++] = t[i++];
     }
     out[o] = '\0';

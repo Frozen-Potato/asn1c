@@ -1,0 +1,16 @@
+
+-- SE: Semantic error
+
+-- X.680 12.10, 12.12, 12.14.1: white space in a bstring or hstring and the
+-- spacing at a line end of a cstring have no significance; a space
+-- inside a line of a cstring is a character of it.
+
+ModuleSpaceInCstringLine DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	C ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id IS &T }
+
+	Text C ::= { { 1 IS IA5String ("abcd") } |
+		{ 1 IS IA5String ("ab cd") } }
+	Ttext ::= SEQUENCE { id C.&id ({Text}), v C.&T ({Text}{@id}) }
+
+END

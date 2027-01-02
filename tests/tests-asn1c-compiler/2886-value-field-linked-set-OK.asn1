@@ -1,0 +1,48 @@
+
+-- OK: Everything is fine
+
+-- X.682 10.19, 10.20; X.681 12.5, 12.9: a value field of the class itself
+-- has the value of the selected object, also where a linked object set of
+-- that object is extensible.
+
+ModuleValueFieldLinkedSet DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	ERR ::= CLASS { &code INTEGER UNIQUE, &Par } WITH SYNTAX { &Par CODE &code }
+	UOP ::= CLASS { &id INTEGER UNIQUE, &w INTEGER OPTIONAL,
+		&V INTEGER OPTIONAL, &Errs ERR }
+		WITH SYNTAX { ID &id [W &w] [V &V] ERRS &Errs }
+	NOP ::= CLASS { &id INTEGER, &w INTEGER OPTIONAL,
+		&V INTEGER OPTIONAL, &Errs ERR }
+		WITH SYNTAX { ID &id [W &w] [V &V] ERRS &Errs }
+
+	Nums ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2} }
+	Open ERR ::= { {UTF8String CODE 3}, ... }
+
+	-- UNIQUE identifier, closed and extensible set
+	UClosed UOP ::= { {ID 1 W 10 V {1..5} ERRS {Nums}} |
+		{ID 2 W 20 V {6..9} ERRS {Open}} | {ID 3 ERRS {Open}} }
+	UOpen UOP ::= { {ID 1 W 10 V {1..5} ERRS {Nums}} |
+		{ID 2 W 20 V {6..9} ERRS {Open}} | {ID 3 ERRS {Open}}, ... }
+	-- identifier which is not UNIQUE
+	NClosed NOP ::= { {ID 1 W 10 V {1..5} ERRS {Nums}} |
+		{ID 2 W 20 V {6..9} ERRS {Open}} | {ID 2 W 21 ERRS {Nums}} |
+		{ID 3 ERRS {Open}} }
+
+	TU ::= SEQUENCE {
+		id	UOP.&id ({UClosed}),
+		w	UOP.&w ({UClosed}{@id}) OPTIONAL,
+		v	UOP.&V ({UClosed}{@id}) OPTIONAL,
+		c	UOP.&Errs.&code ({UClosed}{@id}) OPTIONAL
+	}
+	TX ::= SEQUENCE {
+		id	UOP.&id ({UOpen}),
+		w	UOP.&w ({UOpen}{@id}) OPTIONAL,
+		v	UOP.&V ({UOpen}{@id}) OPTIONAL
+	}
+	TN ::= SEQUENCE {
+		id	NOP.&id ({NClosed}),
+		w	NOP.&w ({NClosed}{@id}) OPTIONAL,
+		v	NOP.&V ({NClosed}{@id}) OPTIONAL
+	}
+
+END

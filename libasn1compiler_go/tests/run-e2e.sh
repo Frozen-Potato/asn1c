@@ -2418,6 +2418,31 @@ run_further_unwritten() {
     ) || { echo "run-e2e: 874-further-unwritten: go test failed" >&2; return 1; }
 }
 
+# Row 1089: the package of a module with a check of a row type builds.
+run_further_row_check() {
+    echo "== run-e2e: 1089-further-row-check =="
+    work="$tmp/furtherrowcheck"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=auto -D "$work/c" -Fgo="$work/go" \
+            1089-further-row-check.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 1089-further-row-check: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/1089_further_row_check_test.go" "$work/go/"
+    (
+        cd "$work/go" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 1089-further-row-check: go test failed" >&2; return 1; }
+}
+
 run_linked_two_tables() {
     echo "== run-e2e: 1076-linked-two-tables =="
     work="$tmp/linkedtwotables"
@@ -2821,6 +2846,7 @@ run_open_default_out
 run_linked_unlisted
 run_unlisted_tables
 run_further_unwritten
+run_further_row_check
 run_linked_two_tables
 run_open_default
 run_link_fields

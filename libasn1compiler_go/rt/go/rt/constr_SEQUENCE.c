@@ -1667,8 +1667,13 @@ SEQUENCE__encode_der_members(const asn_TYPE_descriptor_t *td,
 			continue;
 		}
 
-		erval = elm->type->op->der_encoder(elm->type, memb,
-			elm->tag_mode, elm->tag, cb, app_key);
+		{
+			asn_app_consume_bytes_f *mcb = cb;
+			void *mkey = app_key;
+			ASN__DER_FOR_MEMBER(elm->type, mcb, mkey);
+			erval = elm->type->op->der_encoder(elm->type, memb,
+				elm->tag_mode, elm->tag, mcb, mkey);
+		}
 		if(copy) FREEMEM(copy);
 		if(erval.encoded == -1)
 			return -1;
@@ -1689,29 +1694,43 @@ SEQUENCE_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 					int tag_mode, ber_tlv_tag_t tag,
 					asn_app_consume_bytes_f *cb, void *app_key) {
 	asn_enc_rval_t erval = {0,0,0};
+	asn__der_pass_t *pass = ASN__DER_PASS(cb, app_key);
+	size_t slot = 0; /* the kept length, or where to keep it */
 	ssize_t computed_size;
 	ssize_t ret;
+	int kept;
 
 	ASN_DEBUG("%s %s as SEQUENCE",
-		cb?"Encoding":"Estimating", td->name);
+		ASN__DER_OUTPUT(pass, cb)?"Encoding":"Estimating", td->name);
+
+	if(cb && !pass
+	   && asn__der_two_passes(SEQUENCE_encode_der, td, sptr, tag_mode, tag,
+	                          cb, app_key, &erval))
+		return erval;
 
 	/*
 	 * Gather the length of the underlying members sequence.
 	 */
-	computed_size = SEQUENCE__encode_der_members(td, sptr, 0, 0);
+	kept = asn__der_length(pass, &slot);
+	if(kept < 0) ASN__ENCODE_FAILED;
+	computed_size = kept ? (ssize_t)slot
+		: SEQUENCE__encode_der_members(td, sptr, pass ? cb : 0,
+			pass ? app_key : 0);
 	if(computed_size < 0)
 		ASN__ENCODE_FAILED;
+	if(!kept) asn__der_keep(pass, slot, computed_size);
 
 	/*
 	 * Encode the TLV for the sequence itself.
 	 */
-	ret = der_write_tags(td, computed_size, tag_mode, 1, tag, cb, app_key);
+	ret = der_write_tags(td, computed_size, tag_mode, 1, tag,
+		ASN__DER_OUTPUT(pass, cb), app_key);
 	ASN_DEBUG("Wrote tags: %ld (+%ld)", (long)ret, (long)computed_size);
 	if(ret == -1)
 		ASN__ENCODE_FAILED;
 	erval.encoded = computed_size + ret;
 
-	if(!cb) ASN__ENCODED_OK(erval);
+	if(!ASN__DER_OUTPUT(pass, cb)) ASN__ENCODED_OK(erval);
 
 	/*
 	 * Encode all members.
@@ -4137,7 +4156,9 @@ asn_TYPE_operation_t asn_OP_SEQUENCE = {
 	0,
 	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
-	SEQUENCE_default_cmp
+	SEQUENCE_default_cmp,
+	0,	/* jer_produces_null */
+	SEQUENCE_encode_der
 };
 
 asn_TYPE_operation_t asn_OP_SEQUENCE_TAIL = {
@@ -4175,7 +4196,9 @@ asn_TYPE_operation_t asn_OP_SEQUENCE_TAIL = {
 	0,
 	0,
 #endif  /* !defined(ASN_DISABLE_JER_SUPPORT) */
-	SEQUENCE_default_cmp
+	SEQUENCE_default_cmp,
+	0,	/* jer_produces_null */
+	SEQUENCE_encode_der
 };
 
 

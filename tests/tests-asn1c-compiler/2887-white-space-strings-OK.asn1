@@ -1,0 +1,37 @@
+
+-- OK: Everything is fine
+
+-- X.680 12.10, 12.12, 12.14.1: white space in a bstring or hstring and the
+-- spacing at a line end of a cstring have no significance: one object,
+-- written twice.
+
+ModuleWhiteSpaceInStrings DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	C ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id IS &T }
+
+	Hex C ::= { { 1 IS OCTET STRING ('0AB1'H) } |
+		{ 1 IS OCTET STRING ('0A B1'H) } }
+	Thex ::= SEQUENCE { id C.&id ({Hex}), v C.&T ({Hex}{@id}) }
+	Wrapped C ::= { { 1 IS OCTET STRING ('0AB1'H) } |
+		{ 1 IS OCTET STRING ('0A
+		B1'H) } }
+	Twrapped ::= SEQUENCE { id C.&id ({Wrapped}), v C.&T ({Wrapped}{@id}) }
+	Bits C ::= { { 1 IS BIT STRING ('0101'B) } |
+		{ 1 IS BIT STRING ('01 01'B) } }
+	Tbits ::= SEQUENCE { id C.&id ({Bits}), v C.&T ({Bits}{@id}) }
+	Empty C ::= { { 1 IS OCTET STRING (''H) } |
+		{ 1 IS OCTET STRING (' 'H) } }
+	Tempty ::= SEQUENCE { id C.&id ({Empty}), v C.&T ({Empty}{@id}) }
+	Text C ::= { { 1 IS IA5String ("abcd") } |
+		{ 1 IS IA5String ("ab  
+		cd") } }
+	Ttext ::= SEQUENCE { id C.&id ({Text}), v C.&T ({Text}{@id}) }
+	Quote C ::= { { 1 IS IA5String ("a""bcd") } |
+		{ 1 IS IA5String ("a""b
+		cd") } }
+	Tquote ::= SEQUENCE { id C.&id ({Quote}), v C.&T ({Quote}{@id}) }
+	Deflt C ::= { { 1 IS SEQUENCE { a OCTET STRING DEFAULT '0A0B'H } } |
+		{ 1 IS SEQUENCE { a OCTET STRING DEFAULT '0A 0B'H } } }
+	Tdeflt ::= SEQUENCE { id C.&id ({Deflt}), v C.&T ({Deflt}{@id}) }
+
+END

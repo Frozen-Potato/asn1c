@@ -1,0 +1,56 @@
+
+-- OK: Everything is fine
+
+-- DER keeps the lengths of constructed values between its two passes:
+-- SEQUENCE, SEQUENCE OF, SET, SET OF, CHOICE with its own tags, nested;
+-- open type, EXTERNAL, EMBEDDED PDV and CHARACTER STRING.
+
+ModuleDerLengthsKept
+	{ iso org(3) dod(6) internet (1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2881 }
+DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	Tree ::= SEQUENCE {
+		v	INTEGER,
+		d	INTEGER DEFAULT 5,
+		pick	Pick OPTIONAL,
+		list	SEQUENCE OF Tree,
+		bag	Bag OPTIONAL,
+		...,
+		[[ text	OCTET STRING OPTIONAL ]]
+	}
+
+	Pick ::= CHOICE {
+		other	[0] [1] Other,
+		number	[2] [3] INTEGER,
+		tree	[4] Tree
+	}
+
+	Other ::= CHOICE {
+		flag	[5] BOOLEAN,
+		bag	[6] Bag
+	}
+
+	Bag ::= SET {
+		many	[1] SET OF Tree,
+		mid	[0] Mid OPTIONAL
+	}
+
+	Mid ::= SEQUENCE {
+		tree	Tree OPTIONAL,
+		n	INTEGER
+	}
+
+	CLS ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id &T }
+	Objects CLS ::= { {1 Bag} | {2 Tree} | {3 INTEGER}, ... }
+
+	Others ::= SEQUENCE OF SEQUENCE {
+		external	EXTERNAL,
+		pdv		EMBEDDED PDV,
+		string		CHARACTER STRING,
+		id		CLS.&id({Objects}),
+		value		[0] CLS.&T({Objects}{@.id})
+	}
+
+END

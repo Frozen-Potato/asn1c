@@ -8,6 +8,94 @@
 static ssize_t der_write_TL(ber_tlv_tag_t tag, ber_tlv_len_t len,
 	asn_app_consume_bytes_f *cb, void *app_key, int constructed);
 
+struct asn__der_lengths {
+    size_t *len;
+    size_t count, size, next;
+    int redo;         /* a failure is to be found without kept lengths */
+    size_t local[16]; /* no allocation for small values */
+};
+
+int
+asn__der_pass_cb(const void *buffer, size_t size, void *key) {
+    asn__der_pass_t *pass = (asn__der_pass_t *)key;
+
+    return pass->cb ? pass->cb(buffer, size, pass->key) : 0;
+}
+
+int
+asn__der_length(asn__der_pass_t *pass, size_t *slot) {
+    struct asn__der_lengths *l;
+
+    if(!pass) return 0;
+    l = pass->lengths;
+
+    if(pass->cb) {
+        if(l->next >= l->count) return -1;
+        *slot = l->len[l->next++];
+        return 1;
+    }
+
+    if(l->count == l->size) {
+        size_t *len;
+        len = l->size > ((size_t)-1) / (2 * sizeof(len[0]))
+                  ? 0
+                  : (size_t *)MALLOC(2 * l->size * sizeof(len[0]));
+        if(!len) {
+            l->redo = 1;
+            return -1;
+        }
+        memcpy(len, l->len, l->count * sizeof(len[0]));
+        if(l->len != l->local) FREEMEM(l->len);
+        l->len = len;
+        l->size *= 2;
+    }
+    *slot = l->count++;
+    return 0;
+}
+
+void
+asn__der_keep(asn__der_pass_t *pass, size_t place, size_t length) {
+    if(pass && !pass->cb) pass->lengths->len[place] = length;
+}
+
+void
+asn__der_redo(asn__der_pass_t *pass) {
+    if(pass) pass->lengths->redo = 1;
+}
+
+int
+asn__der_two_passes(der_type_encoder_f *encoder,
+                    const asn_TYPE_descriptor_t *td, const void *sptr,
+                    int tag_mode, ber_tlv_tag_t tag,
+                    asn_app_consume_bytes_f *cb, void *app_key,
+                    asn_enc_rval_t *erval) {
+    struct asn__der_lengths lengths;
+    asn__der_pass_t pass = {0, 0, 0};
+
+    lengths.len = lengths.local;
+    lengths.size = sizeof(lengths.local) / sizeof(lengths.local[0]);
+    lengths.count = lengths.next = 0;
+    lengths.redo = 0;
+    pass.lengths = &lengths;
+
+    *erval = encoder(td, sptr, tag_mode, tag, asn__der_pass_cb, &pass);
+    if(erval->encoded >= 0) {
+        pass.cb = cb;
+        pass.key = app_key;
+        *erval = encoder(td, sptr, tag_mode, tag, asn__der_pass_cb, &pass);
+        lengths.redo = 0;
+        /* the passes visit the same constructed values */
+        if(erval->encoded >= 0 && lengths.next != lengths.count) {
+            erval->encoded = -1;
+            erval->failed_type = td;
+            erval->structure_ptr = sptr;
+        }
+    }
+
+    if(lengths.len != lengths.local) FREEMEM(lengths.len);
+    return !lengths.redo;
+}
+
 /*
  * The DER encoder of any type.
  */
