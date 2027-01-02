@@ -52,7 +52,7 @@ main() {
 	check("{\"id\":5,\"v\":{\"value\":\"80\",\"length\":1}}",
 		T__v_PR_BIT_STRING_x_0_);
 	check("{\"id\":6,\"v\":\"AB\"}", T__v_PR_OCTET_STRING_SIZE_1_2_);
-	check("{\"id\":7,\"v\":\"a--b\"}", T__v_PR_UTF8String_PATTERN_a_b_c_);
+	check("{\"id\":7,\"v\":\"a--b/\"}", T__v_PR_UTF8String_PATTERN_a_b_c_);
 	check("{\"id\":8,\"v\":\"-/\"}", T__v_PR_IA5String_FROM_);
 	/* the words of the DEFAULT string stay, the comment after it not */
 	check("{\"id\":9,\"v\":{\"t\":true}}",

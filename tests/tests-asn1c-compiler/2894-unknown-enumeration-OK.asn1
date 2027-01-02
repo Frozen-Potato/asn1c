@@ -1,0 +1,42 @@
+
+-- OK: Everything is fine
+
+-- X.680 7.2: a decoder can delimit an enumeration which an extensible
+-- ENUMERATED does not list, and tell it is an unknown one. Old is decoded
+-- from the encodings of New, which is a later version of it.
+
+ModuleUnknownEnumeration
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2894 }
+	DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Old ::= ENUMERATED { a, b(5), ..., c(7) }
+	OldHolder ::= SEQUENCE {
+		e Old,
+		d Old DEFAULT b,
+		l SEQUENCE OF Old,
+		s SET OF Old,
+		n INTEGER (0..7)
+	}
+
+	New ::= ENUMERATED { a, b(5), ..., c(7), x0, x1, x2, x3, x4, x5, x6,
+		x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
+		x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30,
+		x31, x32, x33, x34, x35, x36, x37, x38, x39, x40, x41, x42,
+		x43, x44, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54,
+		x55, x56, x57, x58, x59, x60, x61, x62, x63, x64, x65 }
+	NewHolder ::= SEQUENCE {
+		e New,
+		d New DEFAULT b,
+		l SEQUENCE OF New,
+		s SET OF New,
+		n INTEGER (0..7)
+	}
+
+	-- No unknown value: not extensible, or INT64_MIN is listed
+	Fixed ::= ENUMERATED { a, b }
+	Taken ::= ENUMERATED { z(-9223372036854775808), a(0), ... }
+	Later ::= ENUMERATED { a, b, ..., c }
+
+END

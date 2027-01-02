@@ -1,0 +1,45 @@
+-- X.696 12.1: the effective value constraints of the mantissa, base and
+-- exponent of a REAL type, which choose its OER format (12.2, 12.3).
+
+M2899
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	Fl ::= REAL (WITH COMPONENTS {
+		mantissa (-16777215..16777215), base (2), exponent (-100..100) })
+
+	-- two constraints, applied one after the other or as INTERSECTION
+	R2 ::= REAL (WITH COMPONENTS { ..., base (2) })
+		(WITH COMPONENTS { ..., mantissa (-16777215..16777215),
+			exponent (-100..100) })
+	R4 ::= REAL (WITH COMPONENTS { ..., base (2) }
+		^ WITH COMPONENTS { ..., mantissa (-16777215..16777215),
+			exponent (-100..100) })
+	R19 ::= REAL (WITH COMPONENTS { mantissa (-9..9), base (2|10),
+		exponent (-2..2) }) (WITH COMPONENTS { ..., base (2) })
+
+	-- EXCEPT is ignored (12.1 e): binary64, not binary32
+	R3 ::= REAL (WITH COMPONENTS { mantissa (-16777215..16777215),
+		base (2), exponent (-100..900 EXCEPT 105..900) })
+
+	-- not OER-visible (8.2.2 g, 8.2.5): neither
+	R10 ::= REAL (1 | WITH COMPONENTS { mantissa (-99999..99999),
+		base (2), exponent (-20..20) })
+	R12 ::= REAL (WITH COMPONENTS { mantissa (-9..9), base (2),
+		exponent (-2..2, ...) })
+
+	-- zero is visible (8.2.1 b): binary32
+	R9 ::= REAL (0 | WITH COMPONENTS { mantissa (-99999..99999),
+		base (2), exponent (-20..20) })
+
+	-- a contained subtype, and a member which narrows a REAL type
+	R8 ::= REAL (WITH COMPONENTS { ..., base (2) })
+	S ::= SEQUENCE {
+		b REAL (INCLUDES R8) (WITH COMPONENTS { ...,
+			mantissa (-9..9), exponent (-2..2) }),
+		c R8 (WITH COMPONENTS { ..., mantissa (-9..9),
+			exponent (-2..2) }),
+		f Fl
+	}
+
+END

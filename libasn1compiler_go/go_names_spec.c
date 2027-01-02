@@ -1889,7 +1889,7 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                && alt_inline->expr_type == ASN_BASIC_ENUMERATED) {
                 /* an ENUMERATED written in the object: the bare int32 slot,
                  * as for an inline ENUMERATED CHOICE alternative */
-                go_flat_member_prim_on(-1, go_enum_out_of_int32(alt_inline)
+                go_flat_member_prim_on(-1, go_enum_is_int64(alt_inline)
                                            ? "int64_t" : "int32_t",
                                        flat_slot, 0);
                 if(alt_wide || go_enum_out_of_int32(alt_inline)) go_flat_last_member_wide();
@@ -2272,7 +2272,7 @@ emit_value_inline_alt(struct walk_ctx *ctx, asn1p_expr_t *alt,
          * int32` plus its constants; no Flat node (the slot is int32) */
         go_emit_name(ctx->bag, ctx->module, strdup(alt_path), GK_INLINE,
                   strdup(inline_cid), strdup(inline_go));
-        go_row_set_leaf(ctx->bag, go_enum_out_of_int32(alt)
+        go_row_set_leaf(ctx->bag, go_enum_is_int64(alt)
                                           ? GLEAF_ENUM64 : GLEAF_ENUM);
         go_emit_enum(ctx, inline_go, inline_cid, alt_path, alt);
     } else if(go_is_list_kind(alt->expr_type)) {

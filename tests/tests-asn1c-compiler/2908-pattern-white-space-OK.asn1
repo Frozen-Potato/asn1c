@@ -1,0 +1,20 @@
+
+-- OK: Everything is fine
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2908
+ModuleTest2908 { iso org(3) dod(6) internet (1) private(4) enterprise(1)
+	spelio(9363) software(1) asn1c(5) test(1) 2908 }
+DEFINITIONS ::= BEGIN
+
+-- X.680 12.1.6 and A.2.5, A.2.7: the NO-BREAK SPACE is white-space (\s), and
+-- LINE SEPARATOR (8232) is no newline, so "." matches it.
+
+S ::= UTF8String (PATTERN "a\sb")
+s S ::= {"a", {0,0,0,160}, "b"}
+
+D ::= UTF8String (PATTERN "a.b")
+d D ::= {"a", {0,0,32,40}, "b"}
+
+END

@@ -385,7 +385,7 @@ with `rt.ErrDepth`.
 |---|---|
 | BOOLEAN | `bool` |
 | INTEGER | `int64`; for a range with lower bound >= 0 and upper bound above 2^63-1 (up to 2^64-1, or `MAX`): `uint64`. A range, a named number or, with `-fwide-types`, an unconstrained INTEGER that fits neither is `[]byte`: the two's complement content octets (X.690 8.3), any size; `rt.IntegerBig`, `rt.IntegerFromBig` and `rt.IntegerFromInt64` convert |
-| ENUMERATED | `type <T> int32` plus one constant per enumerator |
+| ENUMERATED | `type <T> int32` plus one constant per enumerator; `int64` if it is extensible or has a number outside 32 bits. The UPER, APER and JER decoders give `rt.EnumeratedUnknown` for a value which an extensible type does not list; it cannot be encoded |
 | REAL | `float64`; `float32` when a `WITH COMPONENTS` constraint (mantissa, base 2, exponent) makes asn1c store it as a C `float`, so the Go type matches C and values round-trip bit for bit; with `-fwide-types` a REAL that no constraint narrows to a float or a double is a C `REAL_t` and `[]byte` in Go, its content octets (X.690 8.5; empty is plus zero), so base 10 values, values beyond a double and the base of a value are kept (X.680 21.3 NOTE); `rt.RealFromFloat64`, `rt.RealToFloat64`, `rt.RealFromDecimal`, `rt.RealFromBase2` and `rt.RealBase2` convert; a table whose id is such a REAL, or has one as a member, selects its row by the value and its base |
 | NULL | `struct{}` |
 | BIT STRING | `BitString` (`type X BitString` when named), with methods `Len()`, `Bit(i)` and `SetBit(i, v)`. Named bits add `int` position constants `<GoType><Bit>` |

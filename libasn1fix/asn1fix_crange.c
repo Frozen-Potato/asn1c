@@ -1072,9 +1072,217 @@ _range_canonicalize(asn1cnst_range_t *range) {
 	return 0;
 }
 
+/*
+ * The effective value constraints of the mantissa, base and exponent of a
+ * REAL type, which give the OER format (X.696 12.1, 12.2, 12.3). The same
+ * walk gives the integer range of one component constraint.
+ */
+typedef struct {
+    enum {
+        REAL_EV_INVISIBLE, /* not OER-visible (X.696 8.2.2) */
+        REAL_EV_SPECIAL,   /* only zero and special values: 8.2.1 b) */
+        REAL_EV_BOUNDS
+    } kind;
+    struct {
+        int has_lo, has_hi;
+        asn1c_integer_t lo, hi;
+    } c[3]; /* mantissa, base, exponent; one component: c[0] */
+} real_ev_t;
+
+static void
+_real_ev_combine(real_ev_t *acc, const real_ev_t *v, int is_union) {
+    int i;
+    for(i = 0; i < 3; i++) {
+        /* a union keeps a bound both have, an intersection either */
+        if(acc->c[i].has_lo && v->c[i].has_lo) {
+            if(is_union ? v->c[i].lo < acc->c[i].lo
+                        : v->c[i].lo > acc->c[i].lo)
+                acc->c[i].lo = v->c[i].lo;
+        } else if(is_union) {
+            acc->c[i].has_lo = 0;
+        } else if(v->c[i].has_lo) {
+            acc->c[i].has_lo = 1;
+            acc->c[i].lo = v->c[i].lo;
+        }
+        if(acc->c[i].has_hi && v->c[i].has_hi) {
+            if(is_union ? v->c[i].hi > acc->c[i].hi
+                        : v->c[i].hi < acc->c[i].hi)
+                acc->c[i].hi = v->c[i].hi;
+        } else if(is_union) {
+            acc->c[i].has_hi = 0;
+        } else if(v->c[i].has_hi) {
+            acc->c[i].has_hi = 1;
+            acc->c[i].hi = v->c[i].hi;
+        }
+    }
+}
+
+/*
+ * `real`: ct constrains a REAL type, else an integer component of one.
+ * `root`: ct is not the last of a serial application, so it is not extensible
+ * and only its root counts (X.696 8.2.3).
+ */
+static void
+_real_ev(const asn1p_constraint_t *ct, int real, int root, int depth,
+         real_ev_t *out) {
+    unsigned int i;
+
+    memset(out, 0, sizeof(*out));
+    out->kind = REAL_EV_INVISIBLE;
+    if(!ct || depth > 64) return;
+
+    switch(ct->type) {
+    case ACT_CT_WCOMPS:
+        if(!real) return;
+        out->kind = REAL_EV_BOUNDS;
+        for(i = 0; i < ct->el_count; i++) {
+            const asn1p_constraint_t *el = ct->elements[i];
+            const char *name;
+            real_ev_t one;
+            int n;
+
+            if(el->type != ACT_EL_VALUE || !el->value
+               || el->value->type != ATV_REFERENCED || el->el_count != 1)
+                continue; /* `...` of a partial specification, or nothing */
+            name = asn1p_ref_string(el->value->value.reference);
+            n = !strcmp(name, "mantissa") ? 0
+                : !strcmp(name, "base") ? 1
+                : !strcmp(name, "exponent") ? 2 : -1;
+            if(n < 0) continue;
+            _real_ev(el->elements[0], 0, 0, depth + 1, &one);
+            if(one.kind == REAL_EV_BOUNDS) out->c[n] = one.c[0];
+        }
+        return;
+    case ACT_EL_VALUE:
+        if(!ct->value) return;
+        if(real) {
+            double d = ct->value->value.v_double;
+            if((ct->value->type == ATV_INTEGER && !ct->value->value.v_integer)
+               || (ct->value->type == ATV_REAL
+                   && (d == 0.0 || d - d != 0.0)))
+                out->kind = REAL_EV_SPECIAL;
+        } else if(ct->value->type == ATV_INTEGER) {
+            out->kind = REAL_EV_BOUNDS;
+            out->c[0].has_lo = out->c[0].has_hi = 1;
+            out->c[0].lo = out->c[0].hi = ct->value->value.v_integer;
+        }
+        return;
+    case ACT_EL_RANGE:
+    case ACT_EL_LLRANGE:
+    case ACT_EL_RLRANGE:
+    case ACT_EL_ULRANGE: {
+        const asn1p_value_t *lo = ct->range_start, *hi = ct->range_stop;
+        if(real || !lo || !hi) return;
+        if((lo->type != ATV_INTEGER && lo->type != ATV_MIN)
+           || (hi->type != ATV_INTEGER && hi->type != ATV_MAX))
+            return;
+        out->kind = REAL_EV_BOUNDS;
+        if(lo->type == ATV_INTEGER) {
+            out->c[0].has_lo = 1;
+            out->c[0].lo = lo->value.v_integer
+                           + (ct->type == ACT_EL_LLRANGE
+                              || ct->type == ACT_EL_ULRANGE);
+        }
+        if(hi->type == ATV_INTEGER) {
+            out->c[0].has_hi = 1;
+            out->c[0].hi = hi->value.v_integer
+                           - (ct->type == ACT_EL_RLRANGE
+                              || ct->type == ACT_EL_ULRANGE);
+        }
+        return;
+    }
+    case ACT_EL_TYPE: { /* a contained subtype (X.696 8.2.1 g) */
+        const asn1p_value_t *v = ct->containedSubtype;
+        if(v && v->type == ATV_VALUESET) {
+            _real_ev(v->value.constraint, real, 1, depth + 1, out);
+        } else if(v && v->type == ATV_TYPE) {
+            const asn1p_expr_t *t = v->value.v_type;
+            _real_ev(t->combined_constraints ? t->combined_constraints
+                                             : t->constraints,
+                     real, 1, depth + 1, out);
+        }
+        return;
+    }
+    case ACT_CA_SET: /* serial application */
+    case ACT_CA_INT: /* INTERSECTION (X.696 8.2.4, 12.1 c) */
+        for(i = 0; i < ct->el_count; i++) {
+            real_ev_t one;
+            _real_ev(ct->elements[i], real,
+                     root || (ct->type == ACT_CA_SET && i + 1 < ct->el_count),
+                     depth + 1, &one);
+            if(one.kind == REAL_EV_INVISIBLE) continue;
+            if(out->kind == REAL_EV_BOUNDS) {
+                if(one.kind == REAL_EV_BOUNDS) _real_ev_combine(out, &one, 0);
+            } else {
+                *out = one;
+            }
+        }
+        return;
+    case ACT_CA_UNI: /* (X.696 8.2.5, 12.1 d) */
+    case ACT_CA_CSV:
+        for(i = 0; i < ct->el_count; i++) {
+            real_ev_t one;
+            if(ct->elements[i]->type == ACT_EL_EXT) {
+                if(root) return;
+                out->kind = REAL_EV_INVISIBLE;
+                return;
+            }
+            _real_ev(ct->elements[i], real, root, depth + 1, &one);
+            if(one.kind == REAL_EV_INVISIBLE) {
+                out->kind = REAL_EV_INVISIBLE;
+                return;
+            }
+            if(one.kind == REAL_EV_SPECIAL) {
+                if(out->kind == REAL_EV_INVISIBLE) *out = one;
+            } else if(out->kind == REAL_EV_BOUNDS) {
+                _real_ev_combine(out, &one, 1);
+            } else {
+                *out = one;
+            }
+        }
+        return;
+    case ACT_CA_EXC: /* EXCEPT is ignored (X.696 8.2.6, 12.1 e) */
+        if(ct->el_count)
+            _real_ev(ct->elements[0], real, root, depth + 1, out);
+        return;
+    case ACT_CA_AEX: /* ALL EXCEPT: everything */
+        out->kind = REAL_EV_BOUNDS;
+        return;
+    default:
+        return;
+    }
+}
+
+static enum asn1cnst_range_narrowing
+_real_oer_narrowing(const asn1p_constraint_t *ct) {
+    real_ev_t ev;
+    _real_ev(ct, 1, 0, 0, &ev);
+#define REAL_WITHIN(n, min, max)                          \
+    (ev.c[n].has_lo && ev.c[n].has_hi && ev.c[n].lo >= (min) \
+     && ev.c[n].hi <= (max))
+    /* the base is 2 or 10 (X.680 21.5): below 10 leaves 2 only */
+    if(ev.kind != REAL_EV_BOUNDS || !ev.c[1].has_hi || ev.c[1].hi >= 10)
+        return NOT_NARROW;
+    if(REAL_WITHIN(0, -16777215, 16777215) && REAL_WITHIN(2, -149, 104))
+        return NARROW_FLOAT32;
+    if(REAL_WITHIN(0, -9007199254740991ll, 9007199254740991ll)
+       && REAL_WITHIN(2, -1074, 971))
+        return NARROW_DOUBLE64;
+    return NOT_NARROW;
+#undef REAL_WITHIN
+}
+
 asn1cnst_range_t *
 asn1constraint_compute_OER_range(const char *dbg_name, asn1p_expr_type_e expr_type, const asn1p_constraint_t *ct, enum asn1p_constraint_type_e requested_ct_type, const asn1cnst_range_t *minmax, int *exmet, enum cpr_flags cpr_flags) {
-    return asn1constraint_compute_constraint_range(dbg_name, expr_type, ct, requested_ct_type, minmax, exmet, cpr_flags | CPR_strict_OER_visibility);
+    asn1cnst_range_t *range = asn1constraint_compute_constraint_range(
+        dbg_name, expr_type, ct, requested_ct_type, minmax, exmet,
+        cpr_flags | CPR_strict_OER_visibility);
+    if(range && ct && expr_type == ASN_BASIC_REAL) {
+        range->narrowing = _real_oer_narrowing(ct);
+        if(range->narrowing != NOT_NARROW)
+            range->incompatible = range->not_OER_visible = 0;
+    }
+    return range;
 }
 
 asn1cnst_range_t *

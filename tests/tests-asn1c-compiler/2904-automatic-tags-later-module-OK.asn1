@@ -1,0 +1,25 @@
+-- X.680 29.3, 29.5: the type of an untagged alternative has the automatic
+-- tags of its module, also where that module comes later.
+
+M2904
+DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	IMPORTS D, E FROM N2904;
+
+	U ::= CHOICE { b D, n NULL }
+	V ::= CHOICE { e E, n NULL }
+	X ::= SEQUENCE { u U, v V }
+
+END
+
+N2904
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS U FROM M2904;
+
+	D ::= CHOICE { x U, y BOOLEAN }
+	E ::= CHOICE { x NULL, y BOOLEAN }
+
+END

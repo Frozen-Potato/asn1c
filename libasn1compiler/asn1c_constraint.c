@@ -6,6 +6,16 @@
 #include "asn1c_ioc.h"	/* real_literal_text() */
 
 #include <asn1fix_crange.h>	/* constraint groker from libasn1fix */
+
+/* PATTERN: what the matcher of the skeletons decides at run time */
+#define ASN_PATTERN_HOST
+#define MALLOC malloc
+#define REALLOC realloc
+#define FREEMEM free
+#include "../skeletons/asn_pattern.c"
+#undef MALLOC
+#undef REALLOC
+#undef FREEMEM
 #include <asn1fix_export.h>	/* other exportables from libasn1fix */
 
 /*
@@ -44,7 +54,12 @@ cnst_alpha_idx(arg_t *arg, const char *kind, int k) {
 
 static int asn1c_emit_constraint_tables(arg_t *arg, int got_size, int emit_check_fn);
 static int string_ct_has_kind(const asn1p_constraint_t *ct, enum asn1p_constraint_type_e kind);
-static int string_ct_needs_tree(const asn1p_constraint_t *ct);
+static int string_ct_needs_tree(const asn1p_constraint_t *ct,
+	asn1p_expr_type_e etype);
+static int emit_pattern_fn(arg_t *arg, asn1p_expr_type_e etype,
+	const asn1p_constraint_t *ct, int k, abuf *ab, const char *test);
+static void emit_patterns(arg_t *arg, asn1p_expr_type_e etype,
+	const asn1p_constraint_t *ct, int *k, abuf *ab);
 static int emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 	const asn1p_constraint_t *ct, int root_only, int negated, int *from_idx, abuf *ab);
 static int range_same_as_iv(const asn1cnst_range_t *range,
@@ -75,18 +90,8 @@ static abuf *emit_range_comparison_code(asn1cnst_range_t *range,
                                           struct wide_bounds *wb);
 static int range_has_wide_bound(asn1cnst_range_t *range);
 static int range_has_high_semi_bound(asn1cnst_range_t *range);
-static int native_long_sign(arg_t *arg, asn1cnst_range_t *r);	/* -1, 0, 1 */
+static int native_long_sign(arg_t *arg, asn1cnst_range_t *r);	/* -1, 1 */
 static enum asn1c_fitsfloat_e real_storage_fits(arg_t *arg);
-
-static int
-ulong_optimization(arg_t *arg, asn1p_expr_type_e etype, asn1cnst_range_t *r_size,
-						asn1cnst_range_t *r_value)
-{
-	return (!r_size && r_value
-		&& (etype == ASN_BASIC_INTEGER
-		|| etype == ASN_BASIC_ENUMERATED)
-		&& native_long_sign(arg, r_value) == 0);
-}
 
 /*
  * The value set of a REAL type given by value notation: single values and
@@ -1746,7 +1751,7 @@ sz_of_type(arg_t *arg, asn1p_expr_type_e etype, const asn1p_constraint_t *ct,
 	 * fill from; PER has no size for several-octet characters.
 	 */
 	else if(excluded || !sz_within(&computed, out)
-		|| ((!(etype & ASN_STRING_MASK) || string_ct_needs_tree(ct))
+		|| ((!(etype & ASN_STRING_MASK) || string_ct_needs_tree(ct, etype))
 		    && (((etype & ASN_STRING_MASK)
 			 && ((etype & ASN_STRING_NKM_MASK)
 			     || !(arg->flags & A1C_GEN_PER)
@@ -2877,6 +2882,139 @@ asn1c_emit_list_size_check(arg_t *arg, asn1p_expr_t *expr) {
 	abuf_free(ab);
 }
 
+/* The octets of a character for asn_pattern_match(), -1: not decided */
+static int
+pattern_width(asn1p_expr_type_e etype) {
+	switch(etype) {
+	case ASN_STRING_IA5String:
+	case ASN_STRING_ISO646String:
+	case ASN_STRING_VisibleString:
+	case ASN_STRING_PrintableString:
+	case ASN_STRING_NumericString:
+		return 1;
+	case ASN_STRING_UTF8String:
+		return 0;
+	case ASN_STRING_BMPString:
+		return 2;
+	case ASN_STRING_UniversalString:
+		return 4;
+	default:
+		return -1;	/* octets with escape sequences, and others */
+	}
+}
+
+static int
+pattern_decided(const asn1p_constraint_t *ct, asn1p_expr_type_e etype) {
+	return pattern_width(etype) >= 0
+		&& ct->value && ct->value->type == ATV_STRING
+		&& asn_pattern_match((const char *)ct->value->value.string.buf,
+			(size_t)ct->value->value.string.size, "", 0, 1) >= 0;
+}
+
+static int
+pattern_extensible(const asn1p_constraint_t *ct) {
+	unsigned int i;
+	if(ct->type == ACT_CA_UNI || ct->type == ACT_CA_CSV)
+		for(i = 0; i < ct->el_count; i++)
+			if(ct->elements[i]->type == ACT_EL_EXT) return 1;
+	return 0;
+}
+
+/* A PATTERN which the generated code checks: not in an extensible set */
+static int
+pattern_checked(const asn1p_constraint_t *ct, asn1p_expr_type_e etype) {
+	unsigned int i;
+	if(!ct || pattern_extensible(ct)) return 0;
+	if(ct->type == ACT_CT_PATTERN) return pattern_decided(ct, etype);
+	for(i = 0; i < ct->el_count; i++)
+		if(pattern_checked(ct->elements[i], etype)) return 1;
+	return 0;
+}
+
+/*
+ * static int check_pattern_N_k(sptr): the result of the matcher compared by
+ * `test`, and into `ab` the call of it.
+ */
+static int
+emit_pattern_fn(arg_t *arg, asn1p_expr_type_e etype,
+		const asn1p_constraint_t *ct, int k, abuf *ab,
+		const char *test) {
+	const uint8_t *buf = ct->value->value.string.buf;
+	size_t len = (size_t)ct->value->value.string.size, i;
+	int idx = cnst_alpha_idx(arg, "pattern", k);
+
+	GEN_INCLUDE_STD("asn_pattern");
+	OUT("static int check_pattern_%d_%d(const void *sptr) {\n", idx, k);
+	INDENT(+1);
+	OUT("const OCTET_STRING_t *st = (const OCTET_STRING_t *)sptr;\n");
+	OUT("/* X.680 Annex A, in UTF-8 */\n");
+	OUT("static const char pattern[] = {");
+	for(i = 0; i < len; i++)
+		OUT("%s%d,", i % 12 ? " " : "\n\t", (int)(signed char)buf[i]);
+	OUT(" 0 };\n");
+	OUT("return asn_pattern_match(pattern, sizeof(pattern) - 1,\n");
+	OUT("\tst->buf, st->size, %d) %s;\n", pattern_width(etype), test);
+	INDENT(-1);
+	OUT("}\n");
+	OUT("\n");
+	abuf_printf(ab, "check_pattern_%d_%d(%s)", idx, k, "sptr");
+	return 0;
+}
+
+/* The patterns which every value must match: of intersections only */
+static void
+emit_patterns(arg_t *arg, asn1p_expr_type_e etype,
+		const asn1p_constraint_t *ct, int *k, abuf *ab) {
+	unsigned int i;
+	if(ct->type == ACT_CT_PATTERN) {
+		if(!pattern_decided(ct, etype)) return;
+		if(ab->length) abuf_str(ab, "\n && ");
+		/* a value which is not decided passes */
+		emit_pattern_fn(arg, etype, ct, (*k)++, ab, "!= 0");
+	} else if(ct->type == ACT_CA_SET || ct->type == ACT_CA_INT
+		  || (ct->type == ACT_CA_CSV && ct->el_count == 1)) {
+		for(i = 0; i < ct->el_count; i++)
+			emit_patterns(arg, etype, ct->elements[i], k, ab);
+	}
+}
+
+/*
+ * Say which PATTERN (X.680 51.9.2) the generated code does not check, once
+ * for each type which has one.
+ */
+static void
+pattern_warn(arg_t *arg, const asn1p_constraint_t *ct,
+		asn1p_expr_type_e etype) {
+	static struct warned {
+		const asn1p_module_t *mod;
+		int line;
+		struct warned *next;
+	} *list;
+	struct warned *w;
+	unsigned int i;
+
+	if(!ct) return;
+	if(ct->type != ACT_CT_PATTERN) {
+		for(i = 0; i < ct->el_count; i++)
+			pattern_warn(arg, ct->elements[i], etype);
+		return;
+	}
+	if(pattern_decided(ct, etype)) return;
+	for(w = list; w; w = w->next)
+		if(w->mod == arg->expr->module && w->line == arg->expr->_lineno)
+			return;
+	w = malloc(sizeof(*w));
+	if(!w) return;
+	w->mod = arg->expr->module;
+	w->line = arg->expr->_lineno;
+	w->next = list;
+	list = w;
+	WARNING("%s at line %d: the generated code does not check this PATTERN, "
+		"every value passes it (X.680 51.9.2)",
+		arg->expr->Identifier ? arg->expr->Identifier : "A component",
+		arg->expr->_lineno);
+}
+
 int
 asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	asn1cnst_range_t *r_size;
@@ -2890,8 +3028,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	int need_size = 0;
 	int base_check_emitted = 0;
 	abuf *string_tree_ab = 0;
+	abuf *pattern_ab = 0;
 	int produce_st = 0;
-	int ulong_optimize = 0;
 	int value_unsigned = 0;
 	int ret = 0;
 	struct wide_bounds wide_bounds;
@@ -2934,6 +3072,9 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 	}
 
 	etype = _find_terminal_type(arg);
+	/* those of the components of a type are checked for their own */
+	if(etype & ASN_STRING_MASK)
+		pattern_warn(arg, ct, etype);
 
 	if(asn1f_time_kind(etype) >= 0) {
 		cnst_inner_call[0] = '\0';
@@ -3096,7 +3237,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		r_size = 0;
 	}
 
-	if((etype & ASN_STRING_MASK) && string_ct_needs_tree(ct)) {
+	if((etype & ASN_STRING_MASK) && string_ct_needs_tree(ct, etype)) {
 		string_tree = 1;
 		need_size = string_ct_has_kind(ct, ACT_CT_SIZE);
 		if(r_size_ext) {
@@ -3188,11 +3329,8 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			case ASN_BASIC_INTEGER:
 			case ASN_BASIC_ENUMERATED:
 				if(native_long_sign(arg, r_value) >= 0) {
-					ulong_optimize = ulong_optimization(arg, etype, r_size, r_value);
-					if(!ulong_optimize) {
-						value_unsigned = 1;
-						OUT("asn_uint_t value;\n");
-					}
+					value_unsigned = 1;
+					OUT("asn_uint_t value;\n");
 				} else {
 					OUT("asn_int_t value;\n");
 				}
@@ -3249,7 +3387,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 		cnst_inner_call[0] = '\0';
 	}
 
-	if((r_value) && (!ulong_optimize) && !wide_ab)
+	if((r_value) && !wide_ab)
 		emit_value_determination_code(arg, etype, r_value);
 	if(real_value)
 		emit_value_determination_code(arg, etype, NULL);
@@ -3296,20 +3434,15 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			goto end;
 		}
 	}
+	if(!string_tree && (etype & ASN_STRING_MASK)) {
+		int k = 1;
+		pattern_ab = abuf_new();
+		emit_patterns(arg, etype, ct, &k, pattern_ab);
+	}
 	/* the type and its component have the same tables and functions */
 	asn1c_drop_repeated_output(arg, tables_mark);
 	REDIR(OT_CODE);
 	INDENT(+1);
-
-	/*
-	 * Optimization for unsigned longs.
-	 */
-	if(ulong_optimize) {
-		OUT("\n");
-		OUT("/* Constraint check succeeded */\n");
-		OUT("return 0;\n");
-		goto end;
-	}
 
 	/*
 	 * Here is an if() {} else {} constraint checking code.
@@ -3419,6 +3552,10 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 				OUT("!(st->size & 1) && ");
 			} else if(etype == ASN_STRING_UniversalString) {
 				OUT("!(st->size & 3) && ");
+			} else if(etype == ASN_STRING_UTF8String
+				  && string_ct_has_kind(ct, ACT_CT_PATTERN)) {
+				/* a broken value is in no set, excluded or not */
+				OUT("UTF8String_length(st) >= 0 && ");
 			}
 			if(base_check_emitted) {
 				OUT("!check_permitted_alphabet_%d_0(st) && ",
@@ -3427,6 +3564,11 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 			OUT("%s", string_tree_ab->buffer);
 			abuf_free(string_tree_ab);
 			string_tree_ab = 0;
+			got_something++;
+		}
+		if(pattern_ab && pattern_ab->length) {
+			if(got_something) { OUT("\n"); OUT(" && "); }
+			OUT("%s", pattern_ab->buffer);
 			got_something++;
 		}
 		if(sv >= 0) {
@@ -3496,6 +3638,7 @@ asn1c_emit_constraint_checking_code(arg_t *arg, int type_level) {
 
 end:
 	if (wide_ab) abuf_free(wide_ab);
+	if (pattern_ab) abuf_free(pattern_ab);
 	free(real_vexpr);
 	free(wide_bounds.bound);
 	if (r_value) asn1constraint_range_free(r_value);
@@ -3580,7 +3723,7 @@ string_ct_has_kind(const asn1p_constraint_t *ct,
 }
 
 static int
-string_ct_needs_tree(const asn1p_constraint_t *ct) {
+string_ct_needs_tree(const asn1p_constraint_t *ct, asn1p_expr_type_e etype) {
 	unsigned int i;
 	if(!ct) return 0;
 	switch(ct->type) {
@@ -3591,13 +3734,17 @@ string_ct_needs_tree(const asn1p_constraint_t *ct) {
 		if(string_ct_has_kind(ct, ACT_CT_SIZE)
 		&& string_ct_has_kind(ct, ACT_CT_FROM))
 			return 1;
+		/* a union with PATTERN is no test of its parts one by one */
+		if(ct->el_count > 1 && pattern_checked(ct, etype))
+			return 1;
 		break;
 	case ACT_CA_EXC:
 		if(ct->el_count == 2
 		&& (string_ct_has_kind(ct->elements[0], ACT_CT_SIZE)
 		    || string_ct_has_kind(ct->elements[1], ACT_CT_SIZE)
 		    || string_ct_has_kind(ct->elements[0], ACT_CT_FROM)
-		    || string_ct_has_kind(ct->elements[1], ACT_CT_FROM)))
+		    || string_ct_has_kind(ct->elements[1], ACT_CT_FROM)
+		    || pattern_checked(ct, etype)))
 			return 1;
 		break;
 	case ACT_CA_AEX:
@@ -3609,7 +3756,7 @@ string_ct_needs_tree(const asn1p_constraint_t *ct) {
 		return 0;
 	}
 	for(i = 0; i < ct->el_count; i++) {
-		if(string_ct_needs_tree(ct->elements[i]))
+		if(string_ct_needs_tree(ct->elements[i], etype))
 			return 1;
 	}
 	return 0;
@@ -3753,6 +3900,16 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 		}
 		return emit_string_single_value(arg, etype, ct->value,
 			from_idx, ab);
+	case ACT_CT_PATTERN:
+		/* not decided: it passes, also where it is excluded */
+		if(!pattern_decided(ct, etype)) {
+			abuf_str(ab, negated ? "0" : "1");
+			break;
+		}
+		if(emit_pattern_fn(arg, etype, ct, (*from_idx)++, ab,
+				   negated ? "== 1" : "!= 0"))
+			return -1;
+		break;
 	case ACT_CT_SIZE: {
 		asn1cnst_range_t *rs = asn1constraint_compute_constraint_range(
 			arg->expr->Identifier, etype, ct, ACT_CT_SIZE, 0, 0, 0);
@@ -3828,6 +3985,12 @@ emit_string_ct_tree(arg_t *arg, asn1p_expr_type_e etype,
 	case ACT_CA_UNI:
 	case ACT_CA_CSV: {
 		int first = 1;
+		/* an extensible set: a PATTERN there refuses no value */
+		if(pattern_extensible(ct)
+		   && string_ct_has_kind(ct, ACT_CT_PATTERN)) {
+			abuf_str(ab, negated ? "0" : "1");
+			break;
+		}
 		abuf_str(ab, "(");
 		for(i = 0; i < ct->el_count; i++) {
 			if(ct->elements[i]->type == ACT_EL_EXT) {
@@ -4785,12 +4948,8 @@ native_long_sign(arg_t *arg, asn1cnst_range_t *r) {
 	&& r->right.type == ARE_VALUE
 	&& r->right.value > 2147483647
 	&& r->right.value <= (asn1c_integer_t)(4294967295UL)) {
-		if(r->el_count == 0
-		&& r->left.value == 0
-		&& r->right.value == 4294967295UL)
-			return 0;
-		else
-			return 1;
+		/* asn_uint_t has 64 bits: the upper bound is no limit of the type */
+		return 1;
 	} else {
 		return -1;
 	}

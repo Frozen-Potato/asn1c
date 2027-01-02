@@ -139,6 +139,11 @@ enum asn_strtox_result_e asn_strtoimax_lim(const char *str, const char **end,
 enum asn_strtox_result_e asn_strtoumax_lim(const char *str, const char **end,
                                            uintmax_t *l);
 
+/* X.680 7.2: an extensible ENUMERATED which may hold ASN_ENUMERATED_UNKNOWN */
+int INTEGER_takes_unknown(const asn_INTEGER_specifics_t *specs);
+/* X.680 12.3: whether name is an identifier, which a newer version may add */
+int INTEGER_is_identifier(const char *name, size_t size);
+
 /*
  * Convert the integer value into the corresponding enumeration map entry.
  */

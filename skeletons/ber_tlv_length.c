@@ -26,7 +26,9 @@ ber_fetch_length(int _is_constructed, const void *bufptr, size_t size,
 		ber_tlv_len_t len;
 		size_t skipped;
 
-		if(_is_constructed && oct == 0x80) {
+		if(oct == 0x80) {
+			/* X.690 8.1.3.2 a): a primitive one is definite */
+			if(!_is_constructed) return -1;
 			*len_r = -1;	/* Indefinite length */
 			return 1;
 		}

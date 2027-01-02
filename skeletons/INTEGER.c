@@ -108,6 +108,15 @@ INTEGER_encode_der(const asn_TYPE_descriptor_t *td, const void *sptr,
 	/* X.690 8.3.1: there is no encoding without contents octets */
 	if(!st || !st->buf || !st->size) ASN__ENCODE_FAILED;
 
+	{
+		/* An unknown enumeration has no number to encode (X.680 7.2) */
+		asn_int_t value;
+		if(INTEGER_takes_unknown(
+			   (const asn_INTEGER_specifics_t *)td->specifics)
+		   && asn_INTEGER2int64(st, &value) == 0 && value == INT64_MIN)
+			ASN__ENCODE_FAILED;
+	}
+
 	/*
 	 * Canonicalize integer in the buffer.
 	 * (Remove too long sign extension, remove some first 0x00 bytes)
@@ -404,6 +413,27 @@ INTEGER__compar_value2enum(const void *kp, const void *am) {
 	else return 1;
 }
 
+int
+INTEGER_takes_unknown(const asn_INTEGER_specifics_t *specs) {
+	return specs && specs->strict_enumeration && specs->extension
+		&& !INTEGER_map_value2enum(specs, INT64_MIN);
+}
+
+int
+INTEGER_is_identifier(const char *name, size_t size) {
+	size_t i;
+	if(!size || name[0] < 'a' || name[0] > 'z' || name[size - 1] == '-')
+		return 0;
+	for(i = 1; i < size; i++) {
+		char c = name[i];
+		if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		     || (c >= '0' && c <= '9')
+		     || (c == '-' && name[i - 1] != '-')))
+			return 0;
+	}
+	return 1;
+}
+
 const asn_INTEGER_enum_map_t *
 INTEGER_map_value2enum(const asn_INTEGER_specifics_t *specs, asn_int_t value) {
 	int count = specs ? specs->map_count : 0;
@@ -498,6 +528,22 @@ INTEGER_st_prealloc(INTEGER_t *st, int min_size) {
 }
 
 /*
+ * X.693 8.6.4: whether the chunk is one empty element which names an
+ * enumeration: "<name/>", with white space before "/>" allowed.
+ */
+static int
+INTEGER__is_empty_element(const char *p, const char *end) {
+	const char *name = p + 1;
+	if(end - p < 4 || p[0] != '<' || end[-1] != '>' || end[-2] != '/')
+		return 0;
+	end -= 2;
+	while(end > name && (end[-1] == ' ' || end[-1] == '\t'
+			     || end[-1] == '\r' || end[-1] == '\n'))
+		end--;
+	return INTEGER_is_identifier(name, (size_t)(end - name));
+}
+
+/*
  * Decode the chunk of XML text encoding INTEGER.
  */
 static enum xer_pbd_rval
@@ -584,6 +630,16 @@ INTEGER__xer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
 					ASN_DEBUG("Found \"%s\" => %" ASN_PRId_INT,
 						el->enum_name, el->nat_value);
 					dec_value = el->nat_value;
+					state = ST_END_ENUM;
+					lp = lstop - 1;
+					continue;
+				}
+				/* X.680 7.2: an enumeration of a newer version */
+				if(INTEGER_takes_unknown(
+					(const asn_INTEGER_specifics_t *)
+					td->specifics)
+				&& INTEGER__is_empty_element(lp, lstop)) {
+					dec_value = INT64_MIN;
 					state = ST_END_ENUM;
 					lp = lstop - 1;
 					continue;

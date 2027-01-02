@@ -1,0 +1,11 @@
+-- X.680 29.3: the alternative b has the tags of all alternatives of C, so
+-- the tags are not distinct.
+
+M2900
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	C ::= CHOICE { b C, c [1] C, n NULL }
+	X ::= SEQUENCE { a INTEGER, c C }
+
+END

@@ -1683,8 +1683,9 @@ SET__ext_end(const asn_TYPE_descriptor_t *td,
 
 /*
  * Fill order[] with the root member indices in canonical order: each root
- * member at its first appearance in the (tag-sorted) tag2el map, so an
- * untagged CHOICE sorts by the smallest tag of its alternatives.
+ * member at its first appearance in the canonical XER map, which has the
+ * root members sorted, an untagged CHOICE by the smallest tag of its root
+ * alternatives only (X.691 21, X.696 18.2). The tag2el map has all tags.
  * Returns the number of root members, or -1 if some root member is not
  * reachable through the map.
  */
@@ -1698,8 +1699,8 @@ SET__canonical_order(const asn_TYPE_descriptor_t *td,
         seen[i] = 0;
         if(SET__is_root(specs, i)) roots++;
     }
-    for(i = 0; i < specs->tag2el_count; i++) {
-        size_t el = specs->tag2el[i].el_no;
+    for(i = 0; i < specs->tag2el_cxer_count; i++) {
+        size_t el = specs->tag2el_cxer[i].el_no;
         if(el >= td->elements_count || seen[el] || !SET__is_root(specs, el))
             continue;
         seen[el] = 1;

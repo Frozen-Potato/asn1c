@@ -57,6 +57,7 @@ libasn1cskeletons_la_SOURCES =                  \
     TIME_type.c TIME_type.h TIME_type_jer.c     \
     asn_time.c asn_time.h asn_time_wire.c asn_time_jer.c        \
     asn_time_parse.c asn_time_parse.h           \
+    asn_pattern.c asn_pattern.h                 \
     GeneralizedTime.c GeneralizedTime.h         \
     GeneralizedTime_jer.c                       \
     GraphicString.c GraphicString.h             \

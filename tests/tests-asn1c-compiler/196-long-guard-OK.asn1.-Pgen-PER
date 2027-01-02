@@ -37,6 +37,7 @@ extern asn_TYPE_descriptor_t asn_DEF_Narrow;
 static int
 unsigned32_3_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	asn_uint_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -45,9 +46,17 @@ unsigned32_3_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
+	value = *(const asn_uint_t *)sptr;
 	
-	/* Constraint check succeeded */
-	return 0;
+	if((value <= INT64_C(4294967295))) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
+	}
 }
 
 /*
@@ -57,6 +66,7 @@ unsigned32_3_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 static int
 dfltu32_5_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	asn_uint_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -65,9 +75,17 @@ dfltu32_5_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
+	value = *(const asn_uint_t *)sptr;
 	
-	/* Constraint check succeeded */
-	return 0;
+	if((value <= INT64_C(4294967295))) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
+	}
 }
 
 /*
@@ -106,6 +124,7 @@ memb_signed32_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 static int
 memb_unsigned32_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	asn_uint_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -114,9 +133,17 @@ memb_unsigned32_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
+	value = *(const asn_uint_t *)sptr;
 	
-	/* Constraint check succeeded */
-	return 0;
+	if((value <= INT64_C(4294967295))) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
+	}
 }
 
 static int
@@ -147,6 +174,7 @@ memb_dflt_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 static int
 memb_dfltu32_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 			asn_app_constraint_failed_f *ctfailcb, void *app_key) {
+	asn_uint_t value;
 	
 	if(!sptr) {
 		ASN__CTFAIL(app_key, td, sptr,
@@ -155,9 +183,17 @@ memb_dfltu32_constraint_1(const asn_TYPE_descriptor_t *td, const void *sptr,
 		return -1;
 	}
 	
+	value = *(const asn_uint_t *)sptr;
 	
-	/* Constraint check succeeded */
-	return 0;
+	if((value <= INT64_C(4294967295))) {
+		/* Constraint check succeeded */
+		return 0;
+	} else {
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: constraint failed (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		return -1;
+	}
 }
 
 

@@ -106,6 +106,7 @@ NativeEnumerated_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	asn_int_t *native = (asn_int_t *)*sptr;
 	const asn_per_constraint_t *ct = NULL;
 	asn_int_t value;
+	int inext = 0;
 
 	(void)opt_codec_ctx;
 
@@ -123,7 +124,7 @@ NativeEnumerated_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	ASN_DEBUG("Decoding %s as NativeEnumerated", td->name);
 
 	if(ct && ct->flags & APC_EXTENSIBLE) {
-		int inext = per_get_few_bits(pd, 1);
+		inext = per_get_few_bits(pd, 1);
 		if(inext < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(inext) ct = 0;
 	}
@@ -145,8 +146,15 @@ NativeEnumerated_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		value += specs->extension - 1;
-		if(value >= specs->map_count)
-			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ENUM_INDEX, td, pd);
+		if(value >= specs->map_count) {
+			/* X.691 14.3: the index of an addition of a newer
+			 * version (X.680 7.2) */
+			if(!inext || !INTEGER_takes_unknown(specs))
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ENUM_INDEX,
+				                td, pd);
+			*native = ASN_ENUMERATED_UNKNOWN;
+			return rval;
+		}
 	}
 
 	*native = specs->value2enum[value].nat_value;
@@ -233,6 +241,7 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	asn_int_t *native = (asn_int_t *)*sptr;
 	const asn_per_constraint_t *ct = NULL;
 	asn_int_t value;
+	int inext = 0;
 
 	(void)opt_codec_ctx;
 
@@ -250,7 +259,7 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	ASN_DEBUG("Decoding %s as NativeEnumerated", td->name);
 
 	if(ct && ct->flags & APC_EXTENSIBLE) {
-		int inext = per_get_few_bits(pd, 1);
+		inext = per_get_few_bits(pd, 1);
 		if(inext < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		if(inext) ct = 0;
 	}
@@ -284,8 +293,15 @@ NativeEnumerated_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_LENGTH, td, pd);
 		if(value < 0) ASN__PER_STARVED(opt_codec_ctx, td, pd);
 		value += specs->extension - 1;
-		if(value >= specs->map_count)
-			ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ENUM_INDEX, td, pd);
+		if(value >= specs->map_count) {
+			/* X.691 14.3: the index of an addition of a newer
+			 * version (X.680 7.2) */
+			if(!inext || !INTEGER_takes_unknown(specs))
+				ASN__PER_FAILED(opt_codec_ctx, ASN_DDR_ENUM_INDEX,
+				                td, pd);
+			*native = ASN_ENUMERATED_UNKNOWN;
+			return rval;
+		}
 	}
 
 	*native = specs->value2enum[value].nat_value;

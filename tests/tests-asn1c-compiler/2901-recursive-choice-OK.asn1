@@ -1,0 +1,14 @@
+-- X.680 29.3, 29.5: recursive CHOICE types whose tags are distinct.
+
+M2901
+DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	C ::= CHOICE { b [0] C, c [1] C, n NULL }
+	Q ::= CHOICE { b SEQUENCE OF Q, n NULL, s [1] SEQUENCE { q Q } }
+	P{T} ::= CHOICE { b [0] P{T}, n T }
+	R ::= CHOICE { d [0] S, n NULL }
+	S ::= CHOICE { r R, i INTEGER }
+	X ::= SEQUENCE { a INTEGER, c C, q Q, p P{BOOLEAN}, r R }
+
+END

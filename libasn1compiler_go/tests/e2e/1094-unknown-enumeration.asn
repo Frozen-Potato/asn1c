@@ -1,0 +1,10 @@
+ModuleUnknownEnumeration DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+-- Rows 1091, 1093, 1094, 1095 and 1102 in Go: e2e/1094_unknown_enumeration_test.go
+NewMsg ::= SEQUENCE { e NewKind, n INTEGER (0..255) }
+NewKind ::= ENUMERATED { a, b(5), ..., c(9) }
+OldMsg ::= SEQUENCE { e OldKind, n INTEGER (0..255) }
+OldKind ::= ENUMERATED { a, b(5), ... }
+Listed ::= INTEGER (0..4294967295, ..., -1)
+Plain ::= INTEGER (0..4294967295, ...)
+Pat ::= SEQUENCE { p IA5String (PATTERN "\d#4-\d#2") }
+END

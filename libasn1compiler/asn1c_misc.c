@@ -724,6 +724,30 @@ asn1c_REAL_storage(arg_t *arg, asn1p_expr_t *expr) {
 const asn1p_expr_t *asn1c_checked_constants[2];
 
 /*
+ * X.680 51.4: whether an extension addition of an extensible constraint
+ * lists a negative value, which an asn_uint_t can not hold. Not if some
+ * listed value does not fit asn_int_t either.
+ */
+static int
+asn1c_lists_negative_addition(asn1p_expr_t *expr,
+                              const asn1p_constraint_t *constraints) {
+	asn1cnst_range_t *range;
+	int negative;
+
+	/* Without CPR_* flags the range holds the additions too */
+	range = asn1constraint_compute_constraint_range(expr->Identifier,
+		expr->expr_type, constraints, ACT_EL_RANGE, 0, 0, CPR_noflags);
+	if(!range) return 0;
+	negative = !range->incompatible && !range->empty_constraint
+		&& (range->left.type == ARE_MIN
+		    || (range->left.type == ARE_VALUE && range->left.value < 0))
+		&& (range->right.type != ARE_VALUE
+		    || range->right.value <= (asn1c_integer_t)INT64_MAX);
+	asn1constraint_range_free(range);
+	return negative;
+}
+
+/*
  * Check whether the specified INTEGER or ENUMERATED type can be represented
  * using the generic 'long' or 'unsigned long' type.
  */
@@ -735,6 +759,7 @@ asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr) {
 	asn1p_expr_t *v;
 	asn1p_expr_t *own;
 	asn1p_constraint_t *constraints;
+	int extensible;
 
 /*
  * Since we don't know the sizeof(long) on the possible target platform
@@ -826,7 +851,14 @@ asn1c_type_fits_long(arg_t *arg, asn1p_expr_t *expr) {
 
 	left = range->left;
 	right = range->right;
+	extensible = range->extensible;
 	asn1constraint_range_free(range);
+
+	/* A root of non-negative numbers beside a negative addition */
+	if(extensible && left.type == ARE_VALUE && left.value >= 0
+	   && (right.type == ARE_MAX || right.value > RIGHTMAX)
+	   && asn1c_lists_negative_addition(expr, constraints))
+		return right.type == ARE_MAX ? FL_PRESUMED : FL_FITS_SIGNED;
 
 	/* Special case for unsigned */
     if(!(arg->flags & A1C_USE_WIDE_TYPES) && left.type == ARE_VALUE

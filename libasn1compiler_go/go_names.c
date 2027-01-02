@@ -395,6 +395,18 @@ go_enum_out_of_int32(asn1p_expr_t *e) {
     return 0;
 }
 
+/* Whether the Go type of an ENUMERATED is int64: a value outside int32, or
+ * an extensible type, which may hold ASN_ENUMERATED_UNKNOWN (X.680 7.2). The
+ * C type is not changed by the latter. */
+int
+go_enum_is_int64(asn1p_expr_t *e) {
+    asn1p_expr_t *m;
+    TQ_FOR(m, &(e->members), next) {
+        if(m->expr_type == A1TC_EXTENSIBLE) return 1;
+    }
+    return go_enum_out_of_int32(e);
+}
+
 /* go_classify_leaf: the GLEAF_* kind of a non-INTEGER leaf terminal. INTEGER
  * goes through classify_integer_leaf (asn1c's own decision function). */
 int
@@ -449,7 +461,7 @@ go_classify_leaf(struct walk_ctx *ctx, asn1p_expr_t *terminal,
                                                           : GO_MKID(terminal));
             ctx->wide_hit = 1;
         }
-        return go_enum_out_of_int32(terminal) ? GLEAF_ENUM64 : GLEAF_ENUM;
+        return go_enum_is_int64(terminal) ? GLEAF_ENUM64 : GLEAF_ENUM;
     }
     default: break;
     }

@@ -11,6 +11,7 @@ OPEN_TYPE_raw.h OPEN_TYPE_raw.c OCTET_STRING.h ber_tlv_length.h ber_tlv_tag.h
 CHOICE_unknown.h CHOICE_unknown.c OPEN_TYPE_raw.h OCTET_STRING.h
 BMPString.h BMPString.c UTF8String.h OCTET_STRING.h
 BOOLEAN.h BOOLEAN.c
+asn_pattern.h asn_pattern.c
 ENUMERATED.h ENUMERATED.c INTEGER.h NativeEnumerated.h
 GeneralString.h GeneralString.c OCTET_STRING.h
 DATE.h DATE.c asn_time.h asn_time.c asn_time_wire.c asn_time_parse.h asn_time_parse.c OCTET_STRING.h INTEGER.h

@@ -93,6 +93,7 @@ static const int32_t UTF8String_mv[7] = { 0, 0,
 #define	U8E_NOTCONT	-3	/* Continuation expectation failed */
 #define	U8E_NOTMIN	-4	/* Not minimal length encoding */
 #define	U8E_EINVAL	-5	/* Invalid arguments */
+#define	U8E_NOTCHAR	-6	/* A surrogate, or above 10FFFF */
 
 int
 UTF8String_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
@@ -121,6 +122,11 @@ UTF8String_constraint(const asn_TYPE_descriptor_t *td, const void *sptr,
 	case U8E_NOTMIN:
 		ASN__CTFAIL(app_key, td, sptr,
 			"%s: UTF-8 not minimal sequence (%s:%d)",
+			td->name, __FILE__, __LINE__);
+		break;
+	case U8E_NOTCHAR:
+		ASN__CTFAIL(app_key, td, sptr,
+			"%s: UTF-8 surrogate or above 10FFFF (%s:%d)",
 			td->name, __FILE__, __LINE__);
 		break;
 	}
@@ -166,6 +172,9 @@ UTF8String__process(const UTF8String_t *st, uint32_t *dst, size_t dstlen) {
 		}
 		if(value < UTF8String_mv[want])
 			return U8E_NOTMIN;
+		/* X.690 8.23.10, ISO/IEC 10646: no characters there */
+		if(value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff))
+			return U8E_NOTCHAR;
 		if(dst < dstend)
 			*dst++ = value;	/* Record value */
 	}

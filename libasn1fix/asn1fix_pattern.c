@@ -41,15 +41,15 @@ pat_next_cp(pat_cur_t *c) {
     return read_utf8((const uint8_t *)c->p, c->len, &c->pos);
 }
 
+/* the newline and white-space characters of X.680 12.1.6 */
 static int
 is_newline(uint32_t cp) {
-    return cp == '\n' || cp == '\r' || cp == 0x0Bu || cp == 0x0Cu
-        || cp == 0x85u || cp == 0x2028u || cp == 0x2029u;
+    return cp == '\n' || cp == '\r' || cp == 0x0Bu || cp == 0x0Cu;
 }
 
 static int
 is_space(uint32_t cp) {
-    return cp == ' ' || cp == '\t' || is_newline(cp);
+    return cp == ' ' || cp == '\t' || cp == 0xA0u || is_newline(cp);
 }
 
 static int

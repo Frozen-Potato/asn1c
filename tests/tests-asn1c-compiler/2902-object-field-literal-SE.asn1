@@ -1,0 +1,14 @@
+-- X.681 11.7 d): an information object field is set by an object.
+
+M2902
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	OT ::= CLASS { &v INTEGER }
+	CL ::= CLASS { &id INTEGER UNIQUE, &o OT }
+	c CL ::= { &id 1, &o 1 }
+	C CL ::= {c}
+	V INTEGER ::= { C.&o.&v }
+	T ::= INTEGER (V)
+
+END

@@ -1,6 +1,7 @@
 #include "asn1fix_internal.h"
 
 static int _asn1f_check_if_tag_must_be_explicit(arg_t *arg, asn1p_expr_t *v);
+static int _asn1f_choice_includes_itself(arg_t *arg, asn1p_expr_t *choice);
 static int _asn1f_compare_tags(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b);
 static int _asn1f_fix_type_tag(arg_t *arg, asn1p_expr_t *expr);
 
@@ -1390,7 +1391,12 @@ asn1f_check_constr_tags_distinct(arg_t *arg) {
 	switch(expr->expr_type) {
 	case ASN_CONSTR_SEQUENCE:
 	case ASN_CONSTR_SET:
+		break;
 	case ASN_CONSTR_CHOICE:
+		/* a CHOICE with no other CHOICE to compare it with too */
+		if(!expr->auto_tags_OK
+		   && _asn1f_choice_includes_itself(arg, expr))
+			return -1;
 		break;
 	default:
 		return 0;
@@ -1517,6 +1523,105 @@ _asn1f_check_if_tag_must_be_explicit(arg_t *arg, asn1p_expr_t *v) {
 }
 
 /*
+ * The CHOICE which is the type of an alternative without a tag, whose tags
+ * are then those of its alternatives (X.680 29.3), else NULL. A CHOICE under
+ * automatic tagging tags every alternative (29.5), so it is none.
+ */
+static asn1p_expr_t *
+_asn1f_untagged_choice(arg_t *arg, asn1p_expr_t *v) {
+	int depth;
+
+	for(depth = 0; v && depth < 1000; depth++) {
+		if(v->tag.tag_class != TC_NOCLASS) return NULL;
+		if(v->meta_type != AMT_TYPEREF) {
+			return v->expr_type == ASN_CONSTR_CHOICE && !v->auto_tags_OK
+				? v : NULL;
+		}
+		v = WITH_MODULE(v->module ? v->module : arg->mod,
+			asn1f_lookup_symbol(arg, v->rhs_pspecs, v->reference));
+	}
+	return NULL;
+}
+
+struct choice_walk {
+	struct {
+		const asn1p_expr_t *expr;
+		int open;	/* One of those which are being walked */
+	} *seen;
+	size_t n, size;
+};
+
+static asn1p_expr_t *_asn1f_walk_choice(arg_t *, asn1p_expr_t *,
+		struct choice_walk *);
+
+static asn1p_expr_t *
+_asn1f_walk_alternatives(arg_t *arg, asn1p_expr_t *choice,
+		struct choice_walk *w) {
+	asn1p_expr_t *v, *t, *found;
+
+	TQ_FOR(v, &(choice->members), next) {
+		if(v->expr_type == A1TC_EXTENSIBLE) continue;
+		if(asn1f_is_ext_group(v)) {
+			found = _asn1f_walk_alternatives(arg, v, w);
+		} else {
+			t = _asn1f_untagged_choice(arg, v);
+			found = t ? _asn1f_walk_choice(arg, t, w) : NULL;
+		}
+		if(found) return found;
+	}
+	return NULL;
+}
+
+static asn1p_expr_t *
+_asn1f_walk_choice(arg_t *arg, asn1p_expr_t *choice, struct choice_walk *w) {
+	asn1p_expr_t *found;
+	size_t i;
+
+	for(i = 0; i < w->n; i++)
+		if(w->seen[i].expr == choice)
+			return w->seen[i].open ? choice : NULL;
+	if(w->n == w->size) {
+		size_t size = w->size * 2 + 16;
+		void *p;
+		/* endless new specializations are for other checks */
+		if(size > 4096) return NULL;
+		p = realloc(w->seen, size * sizeof(w->seen[0]));
+		if(!p) return NULL;
+		w->seen = p;
+		w->size = size;
+	}
+	i = w->n++;
+	w->seen[i].expr = choice;
+	w->seen[i].open = 1;
+	found = _asn1f_walk_alternatives(arg, choice, w);
+	w->seen[i].open = 0;
+	return found;
+}
+
+/*
+ * A CHOICE which is an alternative of itself, directly or through other
+ * CHOICE types, without a tag on the way: its tags are not distinct (X.680
+ * 29.3), or it has no value at all (3.8.61). The walks over the tags of the
+ * alternatives would not end.
+ */
+static int
+_asn1f_choice_includes_itself(arg_t *arg, asn1p_expr_t *choice) {
+	struct choice_walk w = { 0, 0, 0 };
+	asn1p_expr_t *found = _asn1f_walk_choice(arg, choice, &w);
+
+	free(w.seen);
+	if(!found) return 0;
+	if(!(found->_mark & TM_BROKEN)) {
+		found->_mark |= TM_BROKEN;
+		FATAL("CHOICE \"%s\" at line %d is an alternative of itself and no "
+		      "tag is on the way, so the tags of its alternatives are not "
+		      "distinct (X.680 29.3): tag that alternative",
+		      found->Identifier, found->_lineno);
+	}
+	return 1;
+}
+
+/*
  * Check that the tags are distinct.
  */
 static int
@@ -1605,6 +1710,8 @@ _asn1f_compare_tags(arg_t *arg, asn1p_expr_t *a, asn1p_expr_t *b) {
 		asn1p_expr_t *v;
 
 		DEBUG(" %s is a choice type (%d)", a->Identifier, a->_mark);
+
+		if(_asn1f_choice_includes_itself(arg, a)) return -1;
 
 		/*
 		 * Iterate over members of CHOICE.

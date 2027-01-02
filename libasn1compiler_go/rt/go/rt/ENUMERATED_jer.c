@@ -48,6 +48,11 @@ ENUMERATED__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
                 return asn_imax2INTEGER(st, entry->value)
                     ? JPBD_SYSTEM_FAILURE : JPBD_BODY_CONSUMED;
         }
+        /* X.680 7.2: the TEXT of a newer addition may be any string */
+        if(INTEGER_takes_unknown(
+               (const asn_INTEGER_specifics_t *)td->specifics))
+            return asn_imax2INTEGER(st, INT64_MIN)
+                ? JPBD_SYSTEM_FAILURE : JPBD_BODY_CONSUMED;
         return JPBD_BROKEN_ENCODING;
     }
     if(jer_unescape(content, content_size, JER_UNESC_UTF8, &name, &name_size))
@@ -55,6 +60,15 @@ ENUMERATED__jer_body_decode(const asn_TYPE_descriptor_t *td, void *sptr,
     el = INTEGER_map_name2enum((const asn_INTEGER_specifics_t *)td->specifics,
                                (const char *)name,
                                (const char *)name + name_size);
+    /* X.680 7.2: an enumeration of a newer version */
+    if(!el
+       && INTEGER_takes_unknown(
+           (const asn_INTEGER_specifics_t *)td->specifics)
+       && INTEGER_is_identifier((const char *)name, name_size)) {
+        FREEMEM(name);
+        return asn_imax2INTEGER(st, INT64_MIN)
+            ? JPBD_SYSTEM_FAILURE : JPBD_BODY_CONSUMED;
+    }
     FREEMEM(name);
     if(!el) {
         ASN_DEBUG("Unknown identifier for ENUMERATED");

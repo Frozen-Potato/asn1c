@@ -13,28 +13,6 @@
 #include <asn_internal.h>
 #include <NativeInteger.h>
 
-#ifndef ASN_DISABLE_PER_SUPPORT
-/*
- * Read an INTEGER into an asn_uint_t ignoring the sign (a negative INTEGER
- * reads as a large unsigned value), -1/ERANGE if it does not fit. Only for
- * the PER decoders, whose offsets carry no sign; BER/XER/JER decoders use
- * asn_INTEGER2uint64(), which rejects negative values.
- */
-static int
-Native__INTEGER2uint_nosign(const INTEGER_t *st, asn_uint_t *out) {
-    uintmax_t v;
-    if(asn_INTEGER2umax(st, &v) != 0) return -1;
-#if UINTMAX_MAX > UINT64_MAX
-    if(v > ASN_UINT_MAX) {
-        errno = ERANGE;
-        return -1;
-    }
-#endif
-    *out = (asn_uint_t)v;
-    return 0;
-}
-#endif
-
 /*
  * NativeInteger basic type description.
  */
@@ -338,8 +316,9 @@ NativeInteger_decode_uper(const asn_codec_ctx_t *opt_codec_ctx,
 	rval = INTEGER_decode_uper(opt_codec_ctx, td, constraints,
 				   &tmpintptr, pd);
 	if(rval.code == RC_OK) {
+		/* X.691 13.2.4: a value outside an extensible root is signed */
 		if((specs&&specs->field_unsigned)
-			? Native__INTEGER2uint_nosign(&tmpint, (asn_uint_t *)native)
+			? asn_INTEGER2uint64(&tmpint, (asn_uint_t *)native)
 			: asn_INTEGER2int64(&tmpint, native))
 		{
 			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);
@@ -403,8 +382,9 @@ NativeInteger_decode_aper(const asn_codec_ctx_t *opt_codec_ctx,
 	rval = INTEGER_decode_aper(opt_codec_ctx, td, constraints,
 	                           &tmpintptr, pd);
 	if(rval.code == RC_OK) {
+		/* X.691 13.2.4: a value outside an extensible root is signed */
 		if((specs&&specs->field_unsigned)
-		        ? Native__INTEGER2uint_nosign(&tmpint, (asn_uint_t *)native)
+		        ? asn_INTEGER2uint64(&tmpint, (asn_uint_t *)native)
 		        : asn_INTEGER2int64(&tmpint, native))
 		{
 			ASN__DIAG_SET(opt_codec_ctx, ASN_DDR_INT_RANGE, td, pd);

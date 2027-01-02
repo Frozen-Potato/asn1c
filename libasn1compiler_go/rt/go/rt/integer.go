@@ -2,6 +2,12 @@ package rt
 
 import "math/big"
 
+// EnumeratedUnknown is the value the UPER, APER and JER decoders give for an
+// enumeration which an extensible ENUMERATED does not list (X.680 7.2). The
+// C code has the same number in ASN_ENUMERATED_UNKNOWN. No encoder takes it.
+// A type which lists this number itself does not use it.
+const EnumeratedUnknown = -1 << 63
+
 // An INTEGER that nothing bounds (X.680 19) has no fixed-size Go type: the
 // generated Go package holds its value as []byte, the content octets of
 // X.690 8.3 (two's complement, big-endian; an empty slice is 0). Encode

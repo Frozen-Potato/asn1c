@@ -1,0 +1,37 @@
+-- X.691 21, 23.3 and X.696 18.2: an untagged CHOICE is ordered by the
+-- smallest tag of its root alternatives only.
+
+M2898
+DEFINITIONS EXPLICIT TAGS ::=
+BEGIN
+
+	S2 ::= SET {
+		c CHOICE { p [5] INTEGER (0..255), ..., q [0] BOOLEAN },
+		z [2] INTEGER (0..255)
+	}
+
+	-- nested, and an OPTIONAL one, whose preamble bit moves too
+	S4 ::= SET {
+		c CHOICE {
+			d CHOICE { p [6] BOOLEAN, ..., q [0] BOOLEAN },
+			r [5] BOOLEAN
+		} OPTIONAL,
+		z [2] BOOLEAN OPTIONAL
+	}
+
+	-- the root components after the second marker are sorted too
+	S5 ::= SET {
+		y [4] BOOLEAN,
+		...,
+		a [9] BOOLEAN,
+		...,
+		c CHOICE { p [3] BOOLEAN, q [10] BOOLEAN }
+	}
+
+	-- X.691 23.3: the index of the alternatives of a CHOICE
+	C ::= CHOICE {
+		d CHOICE { p [5] BOOLEAN, ..., q [0] BOOLEAN },
+		z [2] BOOLEAN
+	}
+
+END

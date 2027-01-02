@@ -320,7 +320,7 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                     go_classify_leaf(ctx, alt, parent_path);
                     cwide = ctx->wide_hit;
                     ctx->wide_nr = save_nr; ctx->wide_hit = save_hit;
-                    clk = go_enum_out_of_int32(alt) ? GLEAF_ENUM64 : GLEAF_ENUM;
+                    clk = go_enum_is_int64(alt) ? GLEAF_ENUM64 : GLEAF_ENUM;
                     cprim = go_leaf_flat_prim(clk);
                 } else if(go_is_struct_kind(alt->expr_type)
                           || alt->expr_type == ASN_CONSTR_CHOICE
@@ -442,7 +442,7 @@ go_emit_choice(struct walk_ctx *ctx, const char *choice_go,
                 char *path = strdup(alt_path);
                 go_emit_name(ctx->bag, ctx->module, path, GK_INLINE, raw, go);
                 if(alt->expr_type == ASN_BASIC_ENUMERATED) {
-                    go_row_set_leaf(ctx->bag, go_enum_out_of_int32(alt)
+                    go_row_set_leaf(ctx->bag, go_enum_is_int64(alt)
                                               ? GLEAF_ENUM64 : GLEAF_ENUM);
                     /* Flat: NO leaf typedef mint for an inline-ENUM
                      * alt — the alt slot is the bare int32 prim above; a

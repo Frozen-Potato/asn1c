@@ -456,6 +456,22 @@ asn1f_process(asn1p_t *asn, enum asn1f_flags flags,
     }
     /* Specializations first used from a later module. */
     if(asn1f_fix_late_specializations(&arg, 0) == -1) fatals++;
+    /*
+     * Check for tags distinctness, when the automatic tags of every module
+     * are there: the type of an alternative may be of a later module.
+     */
+    TQ_FOR(arg.mod, &(asn->modules), mod_next) {
+        asn1p_expr_t *expr;
+        arg.ns = asn1_namespace_new_from_module(arg.mod, 0);
+        TQ_FOR(expr, &(arg.mod->members), next) {
+            arg.expr = expr;
+            ret = asn1f_recurse_expr(&arg, asn1f_check_constr_tags_distinct);
+            if(ret == -1) fatals++;
+            if(ret == 1) warnings++;
+        }
+        asn1_namespace_free(arg.ns);
+        arg.ns = 0;
+    }
     if(asn1f_fix_value_set_types(&arg) == -1) fatals++;
     /* PHASE II. */
     TQ_FOR(arg.mod, &(asn->modules), mod_next) {
@@ -1147,18 +1163,6 @@ asn1f_fix_module__phase_1(arg_t *arg) {
 		arg->expr = expr;
 
 		ret = asn1f_recurse_expr(arg, asn1f_fix_bit_string);
-		RET2RVAL(ret, rvalue);
-
-		assert(arg->expr == expr);
-	}
-
-	/*
-	 * ... Check for tags distinctness.
-	 */
-	TQ_FOR(expr, &(arg->mod->members), next) {
-		arg->expr = expr;
-
-		ret = asn1f_recurse_expr(arg, asn1f_check_constr_tags_distinct);
 		RET2RVAL(ret, rvalue);
 
 		assert(arg->expr == expr);

@@ -6,6 +6,7 @@
 #define	_ENUMERATED_H_
 
 #include <INTEGER.h>
+#include <NativeEnumerated.h>
 
 #ifdef __cplusplus
 extern "C" {

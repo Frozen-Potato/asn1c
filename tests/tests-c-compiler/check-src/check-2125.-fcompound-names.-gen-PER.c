@@ -90,7 +90,7 @@ main(void) {
 	BOTH(O, "\x00", RC_OK);
 	BOTH(L, "\x00", RC_OK);
 	BOTH(S, "\x40", RC_OK);
-	BOTH(E, "\x80", RC_FAIL);	/* extension index 0: none is known */
+	BOTH(E, "\x80", RC_OK);	/* extension index 0: unknown, X.680 7.2 */
 
 	return 0;
 }

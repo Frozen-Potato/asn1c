@@ -18,6 +18,15 @@
 extern "C" {
 #endif
 
+/*
+ * X.680 7.2: the value which the UPER, APER, XER and JER decoders store for
+ * an enumeration which an extensible ENUMERATED does not list (PER has its
+ * index and XER and JER its name, not its number). It is not encoded by any
+ * of the encoders. A type which lists INT64_MIN itself does not use it: its
+ * decoders fail on an unknown enumeration.
+ */
+#define ASN_ENUMERATED_UNKNOWN INT64_MIN
+
 extern asn_TYPE_descriptor_t asn_DEF_NativeEnumerated;
 extern asn_TYPE_operation_t asn_OP_NativeEnumerated;
 

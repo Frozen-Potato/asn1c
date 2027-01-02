@@ -210,6 +210,11 @@ UniversalString_decode_xer(const asn_codec_ctx_t *opt_codec_ctx,
 		st = (UTF8String_t *)*sptr;
 		assert(st->buf);
 		wcs_len = UTF8String_to_wcs(st, 0, 0);
+		if(wcs_len == 0 && st->size != 0) {	/* Malformed UTF-8 */
+			rc.code = RC_FAIL;
+			rc.consumed = 0;
+			return rc;
+		}
 
 		wcs = (uint32_t *)MALLOC(4 * (wcs_len + 1));
 		if(wcs == 0 || UTF8String_to_wcs(st, wcs, wcs_len) != wcs_len) {

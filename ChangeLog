@@ -1659,6 +1659,56 @@
     * Fixed: asn1c: a type constraint beside a component relation which names
       a subtype of the type of a row compiles (X.680 51.6; KNOWN-ISSUES row
       1090). Test: check-2890.
+    * Fixed: C: the OER, UPER and APER decoders read a negative extension
+      value of an unsigned INTEGER as a large positive one (X.691 13.1,
+      13.2.4, X.696 8.2.2 g). They fail now, as BER, XER and JER do
+      (KNOWN-ISSUES row 1091). Test: check-2891.
+    * Fixed: C: the constraint check of INTEGER (0..4294967295) accepted
+      every value of asn_uint_t, and of such a subtype of a signed type
+      negative values (KNOWN-ISSUES row 1092). Test: check-2892.
+    * Changed: asn1c: an INTEGER with a root from 0 up and a negative
+      extension addition is held in asn_int_t (Go int64) instead of
+      asn_uint_t, if no listed value is above INT64_MAX (KNOWN-ISSUES row
+      1093). Test: check-2893.
+    * Changed: the UPER, APER, XER and JER decoders return
+      ASN_ENUMERATED_UNKNOWN (INT64_MIN) for an enumeration which an
+      extensible ENUMERATED does not list, instead of failing (X.680 7.2).
+      No encoder takes that value. The Go type of an extensible ENUMERATED
+      is int64 (KNOWN-ISSUES row 1094). Tests: check-2894, Go e2e 1094.
+    * Changed: C and Go: in OER, UPER and APER a SET orders an untagged CHOICE
+      by the smallest tag of its root alternatives, not by that of all of them
+      (X.691 21, X.696 18.2; KNOWN-ISSUES row 1095). ENCODINGS CHANGE. BER,
+      DER and XER are as before. Test: check-2898.
+    * Changed: asn1fix: the OER format of a REAL follows the effective value
+      constraints of X.696 12.1: several constraints and INTERSECTION are
+      intersected, EXCEPT is ignored, extensible and other not OER-visible
+      parts do not count (KNOWN-ISSUES row 1096). ENCODINGS CHANGE, and the C
+      and Go type of such a type changes between float and double. Test:
+      check-2899.
+    * Fixed: asn1fix: a CHOICE which is an alternative of itself with no tag
+      on the way is an error (X.680 29.3), not a crash (KNOWN-ISSUES row
+      1097). Tests: check-2900, 2901-recursive-choice-OK.
+    * Changed: asn1fix: a number or a string in the setting of an information
+      object or object set field is an error (X.681 11.7 d, e; KNOWN-ISSUES
+      row 1098). Tests: check-2902, 2903-object-field-forms-OK.
+    * Fixed: asn1fix: tags are compared when every module has its automatic
+      tags (X.680 29.5; KNOWN-ISSUES row 1099). Test:
+      2904-automatic-tags-later-module-OK.
+    * Fixed: C: the BER decoders refuse a primitive encoding with an
+      indefinite length, which they read as an empty value
+      (X.690 8.1.3.2 a, KNOWN-ISSUES row 1100). Test: check-2906.
+    * Fixed: C: the constraint check refuses surrogates and numbers above
+      10FFFF in a UTF8String, and the XER decoders of BMPString and
+      UniversalString refuse malformed UTF-8, which gave an empty string
+      (X.690 8.23.10, KNOWN-ISSUES row 1101). Test: check-2907.
+    * Changed: C: PATTERN is checked at run time by a new skeleton file,
+      asn_pattern.c, which is copied only for modules which use it. The
+      time is proportional to the lengths of the expression and the value.
+      What is not checked is warned about (X.680 51.9.2, KNOWN-ISSUES rows
+      1102, 1103). No encoding changes. Test: check-2909.
+    * Fixed: asn1fix: \s of a PATTERN matches NO-BREAK SPACE, and only the
+      newlines of X.680 12.1.6 end a line (KNOWN-ISSUES row 1106).
+      Test: 2908.
 
 
 0.9.31-go.31:

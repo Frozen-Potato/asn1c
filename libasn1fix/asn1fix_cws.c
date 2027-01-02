@@ -4517,6 +4517,49 @@ _asn1f_check_value_set(arg_t *arg, const struct asn1p_ioc_cell_s *cell,
 }
 
 /*
+ * Whether the text of an object, or an element of the braces of an object
+ * set, is written as a number or a string. Neither is a DefinedObject, an
+ * ObjectDefn or a set of them (X.681 11.7 d, e, 11.3, 12.3).
+ */
+static int
+_asn1f_literal_for_object(const uint8_t *buf, const uint8_t *bend, int set) {
+    const uint8_t *p = buf + (set ? 1 : 0);
+    int depth = 0;
+    int first = 1; /* at the start of an element */
+
+    if(set) bend--;
+    while(p < bend) {
+        const size_t at = p - buf;
+        const size_t end = _asn1f_lex_end((const char *)buf, bend - buf, at);
+        if((*p == '-' || *p == '/') && end != at) {
+            p = buf + end; /* a comment */
+            continue;
+        }
+        if(isspace(*p)) {
+            p++;
+            continue;
+        }
+        if(first && depth == 0
+           && (isdigit(*p) || *p == '-' || *p == '"' || *p == '\''))
+            return 1;
+        first = 0;
+        if(*p == '"' || *p == '\'') {
+            const uint8_t *q = p + 1;
+            while(q < bend && *q != *p) q++;
+            p = q < bend ? q + 1 : bend;
+        } else if(isalpha(*p) || *p == '&') {
+            while(p < bend && (isalnum(*p) || *p == '-' || *p == '&')) p++;
+        } else {
+            if(*p == '{' || *p == '(') depth++;
+            else if(*p == '}' || *p == ')') depth--;
+            else if(*p == '|' || *p == ',' || *p == '^') first = 1;
+            p++;
+        }
+    }
+    return 0;
+}
+
+/*
  * The setting of a field that is not a type field or a fixed type value field
  * (a variable-type value field, a value set field, an object field, an
  * object set field; X.681 9.4, 9.5, 9.6, 9.8, 9.9, 11.7): no table of
@@ -4552,7 +4595,9 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
     default:
         what = "a value"; kind = SK_VALUE; break;
     }
-    if(buf >= bend || (braces && (*buf != '{' || bend[-1] != '}'))) {
+    if(buf >= bend || (braces && (*buf != '{' || bend[-1] != '}'))
+       || ((kind == SK_OBJECT || kind == SK_OBJSET)
+           && _asn1f_literal_for_object(buf, bend, kind == SK_OBJSET))) {
         FATAL("The setting of the field %s in %s at line %d is not %s "
               "(X.681 11.7)",
               cell->field->Identifier, arg->expr->Identifier,

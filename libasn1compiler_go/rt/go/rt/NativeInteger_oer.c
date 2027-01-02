@@ -9,25 +9,6 @@
 #include <NativeInteger.h>
 #include <errno.h>
 
-/*
- * Read an INTEGER into an asn_uint_t the way asn_INTEGER2ulong() did: the sign
- * is ignored (a negative INTEGER reads as a large unsigned value), -1/ERANGE
- * if it does not fit. asn_INTEGER2uint64() would reject negative values.
- */
-static int
-Native__INTEGER2uint_nosign(const INTEGER_t *st, asn_uint_t *out) {
-    uintmax_t v;
-    if(asn_INTEGER2umax(st, &v) != 0) return -1;
-#if UINTMAX_MAX > UINT64_MAX
-    if(v > ASN_UINT_MAX) {
-        errno = ERANGE;
-        return -1;
-    }
-#endif
-    *out = (asn_uint_t)v;
-    return 0;
-}
-
 asn_dec_rval_t
 NativeInteger_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
                          const asn_TYPE_descriptor_t *td,
@@ -60,7 +41,9 @@ NativeInteger_decode_oer(const asn_codec_ctx_t *opt_codec_ctx,
 
     if(specs && specs->field_unsigned) {
         asn_uint_t ul;
-        int ok = Native__INTEGER2uint_nosign(&tmpint, &ul) == 0;
+        /* X.696 8.2.2 g), 10.4: an extensible constraint is not OER-visible,
+         * the number is then signed and may be negative */
+        int ok = asn_INTEGER2uint64(&tmpint, &ul) == 0;
         ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_INTEGER, &tmpint);
         if(ok) {
             *native = ul;

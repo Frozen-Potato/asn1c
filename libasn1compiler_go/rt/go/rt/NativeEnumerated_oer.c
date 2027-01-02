@@ -112,6 +112,12 @@ NativeEnumerated_encode_oer(const asn_TYPE_descriptor_t *td,
 
     native = *(const asn_int_t *)sptr;
 
+    /* An unknown enumeration has no number to encode (X.680 7.2) */
+    if(native == ASN_ENUMERATED_UNKNOWN
+       && INTEGER_takes_unknown(
+           (const asn_INTEGER_specifics_t *)td->specifics))
+        ASN__ENCODE_FAILED;
+
     if(native >= 0 && native <= 127) {
         /* #11.2 Short form */
         uint8_t b = native;

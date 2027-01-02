@@ -1,0 +1,42 @@
+-- X.681 11.7 d), e): the forms of an object and of an object set in the
+-- setting of a field.
+
+M2903
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	IMPORTS ext, OT, ES FROM N2903;
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &o OT, &S OT OPTIONAL }
+	CW ::= CLASS { &id INTEGER UNIQUE, &o OT }
+		WITH SYNTAX { ID &id OBJ &o }
+	H ::= CLASS { &h OT }
+
+	o1 OT ::= { &v 2 }
+	S1 OT ::= { o1 }
+	h H ::= { &h o1 }
+	P{OT:p} CL ::= { {&id 20, &o p, &S {p}} }
+
+	a CL ::= { &id 1, &o o1, &S {o1 | o1} }
+	b CL ::= { &id 2, &o N2903.ext, &S {S1 | N2903.ext, ...} }
+	c CL ::= { &id 3, &o h.&h, &S {-- 1 -- o1 | /* "x" */ {&v -3}} }
+	d CL ::= { &id 4, &o -- 5 -- {&v -1}, &S {ES} }
+	e CL ::= { &id 5, &o o1, &S {S1 ^ (o1)} }
+	f CL ::= { &id 6, &o /* 9 */ o1, &S {S1 EXCEPT o1} }
+	w CW ::= { ID 7 OBJ {&v 3} }
+
+	C CL ::= { a | b | c | d | e | f }
+	D CL ::= { P{o1} }
+	X ::= SEQUENCE { i CL.&id({C}), j CL.&id({D}), k CW.&id({w}) }
+
+END
+
+N2903
+DEFINITIONS AUTOMATIC TAGS ::=
+BEGIN
+
+	OT ::= CLASS { &v INTEGER }
+	ext OT ::= { &v 10 }
+	ES OT ::= { ext }
+
+END
