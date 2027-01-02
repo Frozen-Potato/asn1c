@@ -1574,6 +1574,62 @@
       COMPONENTS OF with the module of its value (row 1078). Test: 2869.
     * KNOWN-ISSUES: the rows state the problem and cite the specification; how
       it was fixed is in this file.
+    * Fixed: C and Go, -fopen-type-unknown: with several table constraints on
+      a component the decoders refused a value of a type which an extensible
+      linked object set does not list (X.681 12.5, 12.9). Such a value is now
+      <T>_PR_unknown (Go: Unknown) where every further constraint may permit
+      it. asn_check_constraints() refuses a <T>_PR_unknown value set by hand
+      which a further constraint excludes. Generate the code of such modules
+      again (KNOWN-ISSUES row 1074). Tests: check-2871, Go e2e
+      1074-unlisted-tables.
+    * Fixed: C and Go, -fopen-type-unknown: with a component relation which
+      names no UNIQUE field (({S}{@group})) of an extensible object set, a
+      value which no listed type of the selected objects decodes was refused.
+      It is <T>_PR_unknown now (X.681 12.9). Generate the code of such modules
+      again (KNOWN-ISSUES row 1075). Tests as above.
+    * Changed: asn1c: a further component relation constraint which names a
+      component not constrained by the same object set is refused, as for the
+      first one (X.682 10.15). It was a warning, and the constraint was not
+      checked (KNOWN-ISSUES row 874). Test: check-relation-sets.sh.
+    * Fixed: asn1c: a further table constraint was not checked, with a
+      warning, when any field of its object set held a value of type EXTERNAL,
+      CHARACTER STRING or ANY (X.682 10.6, 10.19, 10.20). It is checked now
+      unless a column which it reads holds one, so asn_check_constraints()
+      refuses more values. Generate the code of such modules again
+      (KNOWN-ISSUES row 874). Tests: check-2874, Go e2e 874-further-unwritten.
+    * Fixed: asn1c: over a closed object set whose referenced field is not
+      UNIQUE, a linked set with an extension marker made every value pass,
+      also for the objects whose linked set has none: of a value field, and
+      of a further relation on an open type (X.682 10.19, 10.20; X.681 12.8).
+      asn_check_constraints() refuses such values now. Generate the code of
+      such modules again (KNOWN-ISSUES row 1082). Test: check-2875.
+    * Fixed: asn1fix: reading a large information object set is much faster:
+      2000 objects took over 90 seconds and take under 1 second now
+      (KNOWN-ISSUES row 1081). Test: check-2878.
+    * Fixed: asn1c: so is generating C and Go for one: C for 8000 objects
+      takes 7 to 13 seconds, 28 to 53 before (KNOWN-ISSUES row 1084). No
+      change of the generated code.
+    * Changed: C and Go: the names of an inline type written in an information
+      object no longer take the words of the comments in and around it
+      (X.680 12.6.1; KNOWN-ISSUES row 720): SEQUENCE_a_BOOLEAN_x_b_BOOLEAN_ is
+      SEQUENCE_a_BOOLEAN_b_BOOLEAN_. NAMES CHANGE in C and Go for such types,
+      see UPGRADING; encodings do not. Two types which differ only in comments
+      are one alternative of the open type now. Tests: check-2879, Go e2e
+      2879-comment-names.
+    * Fixed: asn1fix: objects whose inline types or value sets differ only in
+      white space or comments are one object, also for "^" and EXCEPT
+      (X.681 9.7; X.680 12.1.4, 12.6.1; KNOWN-ISSUES rows 720 and 1083).
+      Test: 2880-white-space-settings-OK.
+    * Fixed: asn1fix: comments between or after the field settings of an
+      object, in either syntax, and between the elements of a value set, and
+      spaces around the "." of "Module.name" in a setting, no longer make
+      asn1c refuse the module (X.680 12.1.4, 12.6.1; KNOWN-ISSUES row 1086).
+      Test: 2880-white-space-settings-OK.
+    * Fixed: asn1fix: identifiers of a constructed type which differ only in
+      the spaces of a character string are two identifiers (X.681 9.7,
+      X.680 12.14.1; KNOWN-ISSUES row 1085). Test as above.
+    * Changed: tests: run-e2e.sh runs a test again also after a second known
+      crash of the AddressSanitizer runtime itself, when the test has passed.
 
 
 0.9.31-go.31:

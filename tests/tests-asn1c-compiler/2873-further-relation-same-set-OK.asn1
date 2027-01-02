@@ -1,0 +1,34 @@
+
+-- OK: Everything is fine
+
+-- X.682 10.15: the components which a further relation names are
+-- constrained by its object set too, also through a type, a parameter or a
+-- set of another name with the same objects.
+
+ModuleFurtherRelationSameSet DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+	S CL ::= { {ID 1 T INTEGER} | {ID 2 T BOOLEAN} }
+	S2 CL ::= { {ID 1 T INTEGER} }
+
+	S3 CL ::= { S2 }
+	IdType ::= CL.&id ({S2})
+	P{CL:A, CL:B} ::= SEQUENCE { id CL.&id ({A}) ({B}),
+		v CL.&T ({A}{@id}) ({B}{@id}) }
+
+	Plain ::= SEQUENCE { id CL.&id ({S}) ({S2}),
+		v CL.&T ({S}{@id}) ({S2}{@id}) }
+	Typed ::= SEQUENCE { id IdType ({S}), v CL.&T ({S}{@id}) ({S2}{@id}) }
+	Renamed ::= SEQUENCE { id CL.&id ({S}) ({S3}),
+		v CL.&T ({S}{@id}) ({S2}{@id}) }
+	Param ::= P{{S}, {S2}}
+	Nested ::= SEQUENCE {
+		a SEQUENCE { id CL.&id ({S}) ({S2}) },
+		v CL.&T ({S}{@a.id}) ({S2}{@a.id}) }
+	Group ::= SEQUENCE { x NULL, ...,
+		[[ id CL.&id ({S}) ({S2}), v CL.&T ({S}{@id}) ({S2}{@id}) ]] }
+	Elements ::= SEQUENCE { id CL.&id ({S}) ({S2}),
+		v SEQUENCE OF CL.&T ({S}{@id}) ({S2}{@id}),
+		w SEQUENCE { v CL.&T ({S}{@..id}) ({S2}{@..id}) } }
+
+END

@@ -1,0 +1,66 @@
+
+-- X.682 10.6, 10.19 to 10.21: a further table constraint is checked when the
+-- columns which it reads can be written, whatever the other fields of its
+-- objects hold (EXTERNAL, CHARACTER STRING).
+
+ModuleFurtherUnwritten DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &group INTEGER, &v INTEGER,
+		&Set INTEGER, &T, &e EXTERNAL OPTIONAL,
+		&c CHARACTER STRING OPTIONAL }
+		WITH SYNTAX { ID &id G &group V &v VS &Set T &T [E &e] [C &c] }
+
+	ext EXTERNAL ::= { identification syntax : {1 2 3},
+		data-value notation:'00'H }
+	chs CHARACTER STRING ::= { identification syntax : {1 2 3},
+		string-value '00'H }
+
+	All CL ::= {
+		{ID 1 G 7 V 1 VS {1|2} T INTEGER} |
+		{ID 2 G 7 V 2 VS {2|3} T BOOLEAN} |
+		{ID 3 G 8 V 3 VS {3|4} T INTEGER} |
+		{ID 4 G 8 V 4 VS {4|5} T BOOLEAN} |
+		{ID 5 G 9 V 5 VS {5} T INTEGER} |
+		{ID 6 G 7 V 6 VS {6|7} T INTEGER} |
+		{ID 7 G 8 V 7 VS {7} T BOOLEAN} }
+
+	-- these have objects with values which cannot be written
+	Few CL ::= {
+		{ID 1 G 7 V 1 VS {1|2} T INTEGER E ext} |
+		{ID 2 G 7 V 2 VS {2} T BOOLEAN} |
+		{ID 3 G 8 V 3 VS {3|4} T INTEGER C chs} |
+		{ID 4 G 8 V 4 VS {4} T BOOLEAN} |
+		{ID 6 G 7 V 6 VS {6|7} T INTEGER} |
+		{ID 7 G 8 V 7 VS {7} T BOOLEAN} }
+	Open CL ::= { {ID 1 G 7 V 1 VS {1} T INTEGER E ext C chs}, ... }
+
+	SimpleV ::= SEQUENCE {
+		id	CL.&id ({All}),
+		v	CL.&v ({All}{@id}) ({Few})
+	}
+	RelatedV ::= SEQUENCE {
+		id	CL.&id ({All}) ({Few}),
+		v	CL.&v ({All}{@id}) ({Few}{@id})
+	}
+	RelatedS ::= SEQUENCE {
+		id	CL.&id ({All}) ({Few}),
+		s	CL.&Set ({All}{@id}) ({Few}{@id})
+	}
+	RelatedT ::= SEQUENCE {
+		id	CL.&id ({All}) ({Few}),
+		t	CL.&T ({All}{@id}) ({Few}{@id})
+	}
+	ExtensibleV ::= SEQUENCE {
+		id	CL.&id ({All}) ({Open}),
+		v	CL.&v ({All}{@id}) ({Open}{@id})
+	}
+	GroupV ::= SEQUENCE {
+		g	CL.&group ({All}) ({Few}),
+		v	CL.&v ({All}{@g}) ({Few}{@g})
+	}
+	GroupS ::= SEQUENCE {
+		g	CL.&group ({All}) ({Few}),
+		s	CL.&Set ({All}{@g}) ({Few}{@g})
+	}
+
+END

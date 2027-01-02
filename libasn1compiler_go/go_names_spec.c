@@ -467,6 +467,22 @@ spec_type_has_real(struct walk_ctx *ctx, asn1p_expr_t *t, int depth) {
     return 0;
 }
 
+/* Whether the set is extensible and the column which the id names is not
+ * UNIQUE */
+static int
+any_type_for_id(asn1c_ioc_table_and_objset_t ioc, const char *id_field) {
+    const asn1p_expr_t *set = ioc.objset->path_of ? ioc.objset->path_of
+                                                  : ioc.objset;
+    const asn1p_ioc_row_t *row = ioc.ioct->row[0];
+    if(!set->ioc_table || !set->ioc_table->extensible || !id_field) return 0;
+    for(size_t c = 0; c < row->columns; c++) {
+        const asn1p_expr_t *f = row->column[c].field;
+        if(f && f->Identifier && !strcmp(f->Identifier, id_field))
+            return !f->unique && !row->column[c].key;
+    }
+    return 0;
+}
+
 /* Forward decls: emit_spec_value_alts + emit_value_pr_nothing are defined
  * after go_emit_spec; both are called from it. */
 static void emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
@@ -1705,7 +1721,10 @@ emit_spec_value_alts(struct walk_ctx *ctx, const char *x_go,
                                      crit_unset ? NULL : crit_gonm, val_tok,
                                      go_member_may_be_absent(valmember), row_id_pred);
               record_id_type(ctx, id_mem);
-              if(cell->linked_open) go_conv_record_ioc_unlisted();
+              /* of an extensible linked set, or no UNIQUE field names
+               * an object of the extensible set (X.681 12.5, 12.9) */
+              if(cell->linked_open || any_type_for_id(ioc, id_field))
+                  go_conv_record_ioc_unlisted();
               if(crit_lit[0]) go_conv_record_ioc_crit_lit(crit_lit);
               }
               free(alt_tok); }   /* record copies (go_cstrdup) — owned transcient */

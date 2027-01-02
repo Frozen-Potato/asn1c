@@ -46,6 +46,7 @@ typedef struct compiler_streams {
 	/* the descriptors of the open type alternatives, see asn1c_ioc.c */
 	struct asn1c_ioc_alt *ioc_alts;
 	int ioc_nomem;	/* one of them, or a table entry, was lost */
+	struct genhash_s *ioc_values;	/* a static value's name -> its first chunk */
 	/* the names of static functions and tables, see memb_claim() */
 	struct genhash_s *memb_names;
 } compiler_streams_t;

@@ -5062,6 +5062,7 @@ mark_object_defaults(arg_t *arg, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 static void
 bake_actuals(arg_t *arg, int cross, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 	const char *b = (const char *)v->value.string.buf;
+	struct asn1f_place_scan scan = {{0}, 0, 0, 0, 0, 0, 0};
 	size_t n = (size_t)v->value.string.size;
 	char *out = malloc(n * 2 + 64);
 	size_t len = 0, cap = n * 2 + 64, i = 0;
@@ -5142,7 +5143,7 @@ bake_actuals(arg_t *arg, int cross, asn1p_value_t *v, asn1p_expr_t *tmpl) {
 					&& q < n && (b[q] == ',' || b[q] == '}');
 				if(bind->meta_type == AMT_TYPEREF
 					? name_text(arg, tmpl, bind, b + j,
-						asn1f_dummy_place(b, i),
+						asn1f_dummy_place(&scan, b, i),
 						&out, &len, &cap)
 					: actual_text(arg, cross, bind->value,
 						&out, &len, &cap, in_list)) {

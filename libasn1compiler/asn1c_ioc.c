@@ -7,6 +7,7 @@
 #include "asn1c_misc.h"
 #include <asn1fix_export.h>
 #include <asn1print.h>
+#include <genhash.h>
 
 #define MKID(expr) asn1c_make_identifier(AMI_USE_PREFIX, (expr), 0)
 
@@ -1051,21 +1052,51 @@ ioc_value_type_supported(asn1p_expr_type_e t) {
  * value field of another type (an OCTET STRING, a SEQUENCE) cannot be
  * emitted: a component that is only constrained by it gets no table check.
  */
+static int
+ioc_cell_supported(arg_t *arg, struct asn1p_ioc_cell_s *cell) {
+    const asn1p_expr_t *v = cell->value;
+    asn1p_expr_t *t;
+    if(!v || v->meta_type != AMT_VALUE) return 1;
+    if(ioc_cell_composite(arg, cell)) return 1;
+    t = asn1f_find_terminal_type_ex(arg->asn, arg->ns,
+                                    (asn1p_expr_t *)(uintptr_t)v);
+    return t && ioc_value_type_supported(t->expr_type);
+}
+
+int
+asn1c_ioc_column_supported(arg_t *arg, const asn1p_ioc_table_t *ioct,
+                           size_t column) {
+    for(size_t rn = 0; rn < ioct->rows; rn++) {
+        if(column < ioct->row[rn]->columns
+           && !ioc_cell_supported(arg, &ioct->row[rn]->column[column]))
+            return 0;
+    }
+    return 1;
+}
+
 int
 asn1c_ioc_table_values_supported(arg_t *arg, const asn1p_ioc_table_t *ioct) {
     for(size_t rn = 0; rn < ioct->rows; rn++) {
-        const asn1p_ioc_row_t *row = ioct->row[rn];
-        for(size_t cn = 0; cn < row->columns; cn++) {
-            const asn1p_expr_t *v = row->column[cn].value;
-            asn1p_expr_t *t;
-            if(!v || v->meta_type != AMT_VALUE) continue;
-            if(ioc_cell_composite(arg, &row->column[cn])) continue;
-            t = asn1f_find_terminal_type_ex(arg->asn, arg->ns, (asn1p_expr_t *)(uintptr_t)v);
-            if(!t) return 0;
-            if(!ioc_value_type_supported(t->expr_type)) return 0;
+        for(size_t cn = 0; cn < ioct->row[rn]->columns; cn++) {
+            if(!ioc_cell_supported(arg, &ioct->row[rn]->column[cn])) return 0;
         }
     }
     return 1;
+}
+
+int asn1c_ioc_further_only;
+
+/*
+ * The cell as the table holds it. For a further table constraint a value
+ * without C constants is left out: its column is not one which the check reads.
+ */
+static struct asn1p_ioc_cell_s *
+ioc_cell_held(arg_t *arg, struct asn1p_ioc_cell_s *cell,
+              struct asn1p_ioc_cell_s *out) {
+    if(!asn1c_ioc_further_only || ioc_cell_supported(arg, cell)) return cell;
+    *out = *cell;
+    out->value = NULL;
+    return out;
 }
 
 /*
@@ -1484,16 +1515,23 @@ ioc_member_repr(arg_t *arg, asn1p_expr_t *e,
 
     const asn1p_ref_t *ref =
         asn1c_get_information_object_set_reference_from_constraint(arg, cr);
+    static size_t hint;
     if(!ref) return -1;
     asn1p_expr_t *set = WITH_MODULE_NAMESPACE(
         e->module, expr_ns,
         asn1f_lookup_symbol_ex(arg->asn, expr_ns, e, ref));
     if(!set || !set->ioc_table) return -1;
-    for(size_t rn = 0; rn < set->ioc_table->rows; rn++) {
+    /*
+     * The rows are written one after the other: begin where the last cell was
+     * found. The column of a field is the same in every row.
+     */
+    for(size_t k = 0; k < set->ioc_table->rows; k++) {
+        const size_t rn = (hint + k) % set->ioc_table->rows;
         for(size_t cn = 0; cn < set->ioc_table->row[rn]->columns; cn++) {
             const struct asn1p_ioc_cell_s *c =
                 &set->ioc_table->row[rn]->column[cn];
             if(c->value != cell->value || c->field != cell->field) continue;
+            hint = rn;
             if(!through) return field_repr;
             if(asn1f_find_terminal_type_ex(arg->asn, arg->ns, cell->value)
                    ->expr_type == ASN_BASIC_REAL) {
@@ -1671,9 +1709,13 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell, char *name,
     assert(p);
     *p = '\0';
 
+    genhash_t **written = &arg->target->ioc_values;
+    if(!*written)
+        *written = genhash_new(cmpf_string, hashf_string, free, NULL);
+    assert(*written);
+
     for(int k = 0;; k++) {
-        char mark[420];
-        out_chunk_t *old = NULL;
+        out_chunk_t *old;
         char *other;
         int same;
 
@@ -1683,14 +1725,7 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell, char *name,
             snprintf(name, size, "%s__%s", base, type);
         else
             snprintf(name, size, "%s__%s%d", base, type, k);
-        snprintf(mark, sizeof(mark), " %s = ", name);
-        for(c = TQ_FIRST(&(arg->target->destination[OT_IOC_TABLES].chunks));
-            c && c != first; c = TQ_NEXT(c, next)) {
-            if(!strncmp(c->buf, "static const ", 13) && strstr(c->buf, mark)) {
-                old = c;
-                break;
-            }
-        }
+        old = genhash_get(*written, name);
         snprintf(head, sizeof(head), "static const %s %s = ", type, name);
         if(!old) {
             if(k) {
@@ -1700,6 +1735,7 @@ emit_ioc_value(arg_t *arg, struct asn1p_ioc_cell_s *cell, char *name,
                 assert(first->buf);
                 first->len = strlen(head);
             }
+            genhash_add(*written, strdup(name), first);
             break;
         }
         other = ioc_value_definition(old);
@@ -2466,10 +2502,13 @@ asn1c_ioc_record_alternative(arg_t *arg, asn1p_expr_t *objset, size_t column,
 static void
 ioc_defer(arg_t *arg, const char *table, size_t column, size_t row,
           int is_decl, int flag) {
-    out_chunk_t *chunk, *last = NULL;
+    out_chunk_t *last = NULL;
     struct asn1c_ioc_ref *ref;
-    TQ_FOR(chunk, &(arg->target->destination[arg->target->target].chunks), next)
-        last = chunk;
+    /* the tail points into the last chunk: do not walk to it */
+    if(TQ_FIRST(&(arg->target->destination[arg->target->target].chunks)))
+        last = (out_chunk_t *)(void *)
+            ((char *)arg->target->destination[arg->target->target].chunks.tq_tail
+             - offsetof(out_chunk_t, next.tq_next));
     ref = calloc(1, sizeof(*ref));
     if(ref) ref->table = strdup(table);
     if(!last || !ref || !ref->table) {
@@ -2570,6 +2609,8 @@ asn1c_ioc_free(compiler_streams_t *cs) {
         free(chunk->ioc_ref);
         chunk->ioc_ref = NULL;
     }
+    if(cs->ioc_values) genhash_destroy(cs->ioc_values);
+    cs->ioc_values = NULL;
     while((alt = cs->ioc_alts)) {
         cs->ioc_alts = alt->next;
         free(alt->table);
@@ -3266,7 +3307,12 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
 
     REDIR(OT_IOC_TABLES);
 
-    if(ioc_table_emitted(arg, ioc_tao)) return 0;
+    /* a table written for a further constraint alone is still refused
+     * where another one needs all of it */
+    if(ioc_table_emitted(arg, ioc_tao)
+       && (asn1c_ioc_further_only
+           || asn1c_ioc_table_values_supported(arg, ioc_tao.ioct)))
+        return 0;
 
     if(ioc_check_real_id_bases(arg, ioc_tao.ioct, MKID(ioc_tao.objset)))
         return -1;
@@ -3278,7 +3324,9 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
         asn1p_ioc_row_t *row = ioc_tao.ioct->row[rn];
         for(size_t cn = 0; cn < row->columns; cn++) {
             char vname[400];
-            if(emit_ioc_value(arg, &row->column[cn], vname, sizeof(vname))) {
+            struct asn1p_ioc_cell_s held;
+            if(emit_ioc_value(arg, ioc_cell_held(arg, &row->column[cn], &held),
+                              vname, sizeof(vname))) {
                 return -1;
             }
         }
@@ -3347,7 +3395,10 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
             asn1p_ioc_row_t *row = ioc_tao.ioct->row[rn];
             for(size_t cn = 0; cn < row->columns; cn++) {
                 char vname[400];
-                if(emit_ioc_value(arg, &row->column[cn], vname, sizeof(vname))) {
+                struct asn1p_ioc_cell_s held;
+                if(emit_ioc_value(arg,
+                                  ioc_cell_held(arg, &row->column[cn], &held),
+                                  vname, sizeof(vname))) {
                     ioc_variant = 0;
                     return -1;
                 }
@@ -3371,7 +3422,8 @@ emit_ioc_table(arg_t *arg, asn1p_expr_t *context, asn1c_ioc_table_and_objset_t i
             }
             for(size_t cn = 0; cn < row->columns; cn++) {
                 if(rn || cn) OUT(",\n");
-                emit_ioc_cell(arg, &row->column[cn],
+                struct asn1p_ioc_cell_s held;
+                emit_ioc_cell(arg, ioc_cell_held(arg, &row->column[cn], &held),
                               ioc_inline_type_owner(arg->asn, ioc_tao.ioct, cn,
                                                     &row->column[cn]),
                               table, cn, rn);

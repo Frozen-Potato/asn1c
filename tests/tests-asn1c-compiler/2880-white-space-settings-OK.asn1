@@ -1,0 +1,76 @@
+
+-- OK: Everything is fine
+
+-- White space and comments only separate the items of the notation
+-- (X.680 12.1.4 to 12.1.6, 12.6): objects whose settings differ in nothing
+-- else are one object (X.681 9.7), and a comment names nothing.
+
+-- iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+-- .spelio.software.asn1c.test (9363.1.5.1)
+-- .2880
+ModuleWhiteSpaceSettingsOK
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2880 }
+DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	K ::= CLASS { &k INTEGER UNIQUE }
+	p1 K ::= { &k 1 }
+	p2 K ::= { &k 2 }
+	Small INTEGER ::= { 1 | 2 }
+
+	CL ::= CLASS {
+		&id INTEGER UNIQUE, &T OPTIONAL,
+		&Vals INTEGER OPTIONAL, &Os K OPTIONAL
+	}
+
+	S CL ::= {
+		{ &id 1, &T SEQUENCE { a INTEGER (1..5), b BOOLEAN OPTIONAL },
+		  &Vals { 1 | 3 }, &Os { p1 | p2 } }
+		| { &id 1,&T SEQUENCE{a INTEGER(1..5),b BOOLEAN OPTIONAL},
+		  &Vals{1|3},&Os{p1|p2} }
+		| { &id 1, /* a, comment */ &T SEQUENCE /* } */ {
+			a INTEGER (1..5), -- b, c
+			b BOOLEAN OPTIONAL }, /* c */
+		  &Vals { /* c */ 1 | 3 /* c */ } /* c */,
+		  &Os { p1 /* c | c */ | p2 } -- c
+		  }
+		| { &id 2, &Vals { /* c */ Small -- c -- } }
+		| { &id 2, &Vals { Small } }
+	}
+
+	-- The same in a syntax of the class, and "Module . name"
+	WS ::= CLASS { &id INTEGER UNIQUE, &T, &V INTEGER OPTIONAL, &obj K OPTIONAL }
+		WITH SYNTAX { ID &id TYPE &T [VALUES &V] [OBJ &obj] }
+
+	W WS ::= {
+		{ ID 1 TYPE INTEGER VALUES { 1 | 2 } OBJ p1 }
+		| { /* c */ ID /* c */ 1 TYPE /* c */ INTEGER -- c
+		    VALUES { 1 | -- c -- 2 } /* c */
+		    OBJ /* c */ p1 -- c
+		  } /* c */
+		| { ID 2 TYPE BOOLEAN OBJ ModuleWhiteSpaceSettingsOK /* c */ . p1 }
+	}
+
+	-- Spaces in a character string are characters of it (X.680 12.14)
+	CS ::= CLASS { &id SEQUENCE { x INTEGER, y UTF8String } UNIQUE, &T }
+	C CS ::= {
+		{ &id { x 1, y "a b" }, &T NULL }
+		| { &id { x 1, y "ab" }, &T BOOLEAN }
+	}
+
+	U ::= SEQUENCE {
+		id WS.&id ({W}),
+		v  WS.&T  ({W}{@id})
+	}
+
+	V ::= SEQUENCE {
+		id CS.&id ({C}),
+		v  CS.&T  ({C}{@id})
+	}
+
+	T ::= SEQUENCE {
+		id CL.&id ({S}),
+		v  CL.&T  ({S}{@id}) OPTIONAL
+	}
+
+END

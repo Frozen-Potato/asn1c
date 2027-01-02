@@ -73,8 +73,9 @@ else
 fi
 
 # go test -asan with the packages given. The AddressSanitizer runtime itself
-# sometimes fails its own CHECK (sanitizer_common.h:522) while the program ends,
-# after the test has printed PASS. Only then the test runs once more; a failed
+# sometimes fails its own CHECK (sanitizer_common.h:522, or the one of its list
+# of threads, sanitizer_thread_registry.cpp:161) while the program ends, when the
+# test has passed. Only then the test runs once more; a failed
 # test, a memory error or a second crash is a failure as before.
 go_test_asan() {
     asanlog=$(mktemp "$tmp/asanlog.XXXXXX") || return 1
@@ -91,7 +92,7 @@ go_test_asan() {
 # may also hang after the crash until go test ends it with SIGQUIT: PASS and the
 # single FAIL line tell that no test failed then either.
 asan_runtime_crash() {
-    grep -q '^AddressSanitizer: CHECK failed: sanitizer_common\.h:522 ' "$1" || return 1
+    grep -qE '^AddressSanitizer: CHECK failed: (sanitizer_common\.h:522|sanitizer_thread_registry\.cpp:161) ' "$1" || return 1
     grep -q '^PASS$' "$1" || return 1
     [ "$(grep -c '^FAIL[[:space:]]' "$1")" -eq 1 ] || return 1
     ! grep -qE '^ *--- FAIL|ERROR: (Address|Leak)Sanitizer|runtime error:|\[(build|setup) failed\]' "$1"
@@ -2216,6 +2217,38 @@ run_flat_names() {
     ) || { echo "run-e2e: 797-flat-names: go test failed" >&2; return 1; }
 }
 
+# Row 720: comments are not part of the names of inline types written in objects.
+run_comment_names() {
+    echo "== run-e2e: 2879-comment-names =="
+    work="$tmp/commentnames"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -no-gen-OER \
+            -gen-JER -pdu=auto -D "$work/c" -Fgo="$work/go" \
+            ../../../tests/tests-asn1c-compiler/2879-comment-names-OK.asn1
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 2879-comment-names: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/2879_comment_names_test.go" "$work/go/"
+    (
+        cd "$work/c" || exit 1
+        # shellcheck disable=SC2046
+        ${CC:-cc} -O1 -w -DASN_PDU_COLLECTION -DASN_DISABLE_OER_SUPPORT -DASN_ENABLE_JER_SUPPORT -I. -o "$work/converter$exe" \
+            $(ls ./*.c | grep -v '/converter-example.c$') ./converter-example.c -lm
+    ) >"$work/converter.log" 2>&1 || { cat "$work/converter.log" >&2; echo "run-e2e: 2879-comment-names: converter build failed" >&2; return 1; }
+    (
+        cd "$work/go" || exit 1
+        export ASN1CGO_C_CONVERTER="$(nat "$work/converter$exe")" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 2879-comment-names: go test failed" >&2; return 1; }
+}
+
 # Rows 1072, 1073, 1077 and 1079: a type written as an actual parameter keeps its
 # module's defaults, and a value name means what it does where it is written.
 run_where_written() {
@@ -2331,6 +2364,58 @@ run_linked_unlisted() {
             go_test_asan .
         fi
     ) || { echo "run-e2e: 1055-linked-unlisted: go test failed" >&2; return 1; }
+}
+
+# Rows 1074, 1075: -fopen-type-unknown, a value of an unlisted type is the
+# Unknown alternative only where every table constraint may permit it.
+run_unlisted_tables() {
+    echo "== run-e2e: 1074-unlisted-tables =="
+    work="$tmp/unlistedtables"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -fopen-type-unknown -pdu=auto -D "$work/c" -Fgo="$work/go" \
+            1074-unlisted-tables.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 1074-unlisted-tables: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/1074_unlisted_tables_test.go" "$work/go/"
+    (
+        cd "$work/go" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 1074-unlisted-tables: go test failed" >&2; return 1; }
+}
+
+# Row 874: further table constraints over sets which hold values without C
+# constants are checked.
+run_further_unwritten() {
+    echo "== run-e2e: 874-further-unwritten =="
+    work="$tmp/furtherunwritten"
+    mkdir -p "$work/c"
+    (
+        cd "$here/e2e" || exit 1
+        env ASN1CGO_GO_MODULE_PREFIX=asn1cgo.test ASN1CGO_RT_LOCAL="$repo/libasn1compiler_go/rt/go" \
+        "$tmp/bin/asn1c" -S "$repo/skeletons" -fincludes-quoted -fcompound-names \
+            -findirect-choice -fno-include-deps -gen-PER -gen-OER -gen-JER \
+            -pdu=auto -D "$work/c" -Fgo="$work/go" \
+            874-further-unwritten.asn
+    ) >"$work/asn1c.log" 2>&1 || { cat "$work/asn1c.log" >&2; echo "run-e2e: 874-further-unwritten: asn1c failed" >&2; return 1; }
+    cp "$here/e2e/874_further_unwritten_test.go" "$work/go/"
+    (
+        cd "$work/go" || exit 1
+        export CGO_CFLAGS="-O2 -g -Werror=incompatible-pointer-types" || exit 1
+        go vet ./... || exit 1
+        go test -count=1 ./... || exit 1
+        if [ "$asan" = 1 ]; then
+            go_test_asan .
+        fi
+    ) || { echo "run-e2e: 874-further-unwritten: go test failed" >&2; return 1; }
 }
 
 run_linked_two_tables() {
@@ -2730,9 +2815,12 @@ run_xsize
 run_dopen
 run_no_compound
 run_flat_names
+run_comment_names
 run_implied_groups
 run_open_default_out
 run_linked_unlisted
+run_unlisted_tables
+run_further_unwritten
 run_linked_two_tables
 run_open_default
 run_link_fields

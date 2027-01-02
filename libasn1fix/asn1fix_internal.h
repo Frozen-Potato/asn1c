@@ -200,7 +200,14 @@ enum {
 	ASN1F_PLACE_NAME = 8,		/* an identifier */
 	ASN1F_PLACE_COMPONENT = 16	/* one naming a component */
 };
-int asn1f_dummy_place(const char *body, size_t at);
+struct asn1f_place_scan {
+    char lists[64];
+    size_t i, w, wl;
+    char last, before;
+    int depth;
+};
+int asn1f_dummy_place(struct asn1f_place_scan *scan, const char *body,
+                      size_t at);
 
 #define ASN1F_BODY_TYPE "Asn1cBodyType-"
 /*

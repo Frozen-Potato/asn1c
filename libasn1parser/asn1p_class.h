@@ -20,6 +20,8 @@ typedef struct asn1p_ioc_row_s {
 		char *setting;	/* The text of the settings of a variable-type
 				 * value field, '\1' between them, to be
 				 * checked against the type (X.681 11.8) */
+		char *canon;	/* The text of a type or of a text setting
+				 * without comments and needless white space */
 		/* The settings of an object or object set field, each with the
 		 * module whose names it is written in (X.681 15) */
 		struct asn1p_ioc_link_s {
@@ -72,6 +74,11 @@ void asn1p_ioc_table_free(asn1p_ioc_table_t *);
  * but -1 means error and 1 means not equal. 0 is OK
  */
 int asn1p_ioc_row_match(const asn1p_ioc_row_t *, const asn1p_ioc_row_t *);
+/* The canonical texts of two cells are one, and so are the types but for it */
+int asn1p_ioc_cell_same_text(const struct asn1p_ioc_cell_s *,
+		const struct asn1p_ioc_cell_s *);
+int asn1p_ioc_row_numbers_differ(const asn1p_ioc_row_t *,
+		const asn1p_ioc_row_t *);
 
 struct asn1p_ioc_cell_s *asn1p_ioc_row_cell_fetch(asn1p_ioc_row_t *,
 		const char *fieldname);

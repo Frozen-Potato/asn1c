@@ -1,0 +1,28 @@
+
+-- .OK: Regression test for the C names of inline types written in objects:
+-- comments (X.680 12.6.1) have no part in them, strings keep their text.
+
+CommentNames DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { &id IS /* w */ &T -- w
+}
+S CL ::= {
+  { 1 IS SEQUENCE OF /* of */ INTEGER }
+| { 2 IS SET OF -- of
+    BOOLEAN }
+| { 3 IS CHOICE { a /* a /* nested */ -- */ INTEGER, b BOOLEAN } }
+| { 4 IS ENUMERATED { r, -- red
+    g } }
+| { 5 IS BIT STRING { x(0) /* c */ } }
+| { 6 IS OCTET STRING (SIZE(1..2) /* size */) }
+| { 7 IS UTF8String (PATTERN "a--b/*c*/") /* p */ }
+| { 8 IS IA5String (FROM ("-/*")) -- from --  }
+| { 9 IS SEQUENCE { s UTF8String DEFAULT "--x /* y */", /* z */ t BOOLEAN } }
+| { 10 IS INTEGER /* lead */ (0..5) }
+| { 11 IS SEQUENCE{a BOOLEAN,--c
+b BOOLEAN--d
+} }
+}
+T ::= SEQUENCE { id CL.&id ({S}), v CL.&T ({S}{@id}) }
+P{INTEGER:lo} CL ::= { { 20 IS SEQUENCE { a INTEGER (lo..9), /* p */ b BOOLEAN } }, ... }
+U ::= SEQUENCE { id CL.&id ({P{1}}), v CL.&T ({P{1}}{@id}) }
+END

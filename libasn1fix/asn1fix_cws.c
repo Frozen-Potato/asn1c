@@ -36,6 +36,10 @@ _asn1f_cell_inline_composite(asn1p_expr_type_e t) {
 }
 static int _asn1f_field_has_class_type(arg_t *arg, const asn1p_expr_t *field);
 static int _asn1f_isident(int c);
+static void _asn1f_blank_comments(char *t);
+static char *_asn1f_canonical_text(const char *t);
+static const uint8_t *_asn1f_skip_space(const uint8_t *p, const uint8_t *bend);
+static size_t _asn1f_lex_end(const char *t, size_t len, size_t i);
 static int _asn1f_takes_links(const asn1p_constraint_t *ct);
 static asn1p_expr_t *_asn1f_class_named(arg_t *arg, asn1p_module_t *mod,
         asn1p_expr_t *expr);
@@ -199,6 +203,7 @@ _asn1f_parse_default_syntax(arg_t *arg, asn1p_expr_t *eclass,
         const uint8_t *start = p;
         const uint8_t *name;
         const uint8_t *val;
+        const uint8_t *last = p;    /* past the last item of the setting */
         char *fname;
         size_t nlen;
         int depth = 0, in_str = 0;
@@ -207,14 +212,22 @@ _asn1f_parse_default_syntax(arg_t *arg, asn1p_expr_t *eclass,
         for(; p < bend; p++) {
             if(in_str) {
                 if(*p == '"') in_str = 0;
+                last = p + 1;
                 continue;
+            }
+            if(*p == '-' || *p == '/') {
+                /* commas and braces in a comment (X.680 12.6) are not ours */
+                const size_t end = _asn1f_lex_end((const char *)buf,
+                                                  bend - buf, p - buf);
+                if(buf + end != p) { p = buf + end - 1; continue; }
             }
             if(*p == '"') in_str = 1;
             else if(*p == '{' || *p == '(' || *p == '[') depth++;
             else if(*p == '}' || *p == ')' || *p == ']') depth--;
             else if(*p == ',' && depth == 0) break;
+            if(!isspace(*p)) last = p + 1;
         }
-        for(; start < p && isspace(*start); start++);
+        start = _asn1f_skip_space(start, p);
         if(start == p) {
             if(p == bend && p == buf) break; /* "{ }" */
             FATAL("Empty field setting in the object %s at line %d "
@@ -255,8 +268,9 @@ _asn1f_parse_default_syntax(arg_t *arg, asn1p_expr_t *eclass,
             return -1;
         }
         free(fname);
-        for(; val < p && isspace(*val); val++);
-        if(_asn1f_assign_cell_value(arg, cell, val, p, counter, NULL))
+        val = _asn1f_skip_space(val, p);
+        if(_asn1f_assign_cell_value(arg, cell, val, last > val ? last : val,
+                                    counter, NULL))
             return -1;
         if(p == bend) break;
         p++; /* the comma */
@@ -794,7 +808,9 @@ static int _asn1f_unique_same(arg_t *arg, asn1p_expr_t *field, asn1p_expr_t *a,
  */
 static int
 _ot_row_same(const asn1p_ioc_row_t *a, const asn1p_ioc_row_t *b) {
-    int m = asn1p_ioc_row_match(a, b);
+    int m;
+    if(asn1p_ioc_row_numbers_differ(a, b)) return 0;
+    m = asn1p_ioc_row_match(a, b);
     if(m == 0) return 1;
     if(m != 1 || !g_ot_arg) return 0;
     for(size_t i = 0; i < a->columns; i++) {
@@ -803,11 +819,15 @@ _ot_row_same(const asn1p_ioc_row_t *a, const asn1p_ioc_row_t *b) {
         if(!va && !vb) {
             /* a value set is kept as text */
             const char *s = a->column[i].setting, *t = b->column[i].setting;
-            if((s || t) && (!s || !t || strcmp(s, t))) return 0;
+            if((s || t) && (!s || !t || strcmp(s, t))
+               && !asn1p_ioc_cell_same_text(&a->column[i], &b->column[i]))
+                return 0;
             continue;
         }
         if(!va || !vb) return 0;
-        if(asn1p_expr_compare(va, vb) == 0) continue;
+        if(asn1p_expr_compare(va, vb) == 0
+           || asn1p_ioc_cell_same_text(&a->column[i], &b->column[i]))
+            continue;
         if(va->value && vb->value
            && (va->value->type == ATV_REFERENCED
                || vb->value->type == ATV_REFERENCED)
@@ -1006,6 +1026,53 @@ _ot_combine(enum objset_op op, const asn1p_ioc_table_t *a,
     free(root);
     free(all);
     return r;
+}
+
+/*
+ * a = a | b (X.680 50.2), with the result of _ot_combine(), but b alone is
+ * searched for. a is a result of _ot_combine() or of this: no duplicates.
+ */
+static void
+_ot_union(asn1p_ioc_table_t *a, const asn1p_ioc_table_t *b) {
+    const asn1p_ioc_row_t *const *rows;
+    size_t nroot = _ot_root_rows(a), broot = _ot_root_rows(b), nmoved = 0;
+    struct {
+        asn1p_ioc_row_t *from, *to;
+    } *moved = calloc(broot + 1, sizeof(*moved));
+    assert(moved);
+
+    for(size_t j = 0; j < broot; j++) {
+        asn1p_ioc_row_t *row;
+        size_t i, k;
+        rows = (const asn1p_ioc_row_t *const *)a->row;
+        if(_ot_has(rows, nroot, b->row[j])) continue;
+        row = asn1p_ioc_row_clone(b->row[j]);
+        /* an addition which is in the root too is not an addition */
+        i = a->rows - nroot;
+        k = nroot + (i ? _ot_find(rows + nroot, i, b->row[j]) : 0);
+        if(k < a->rows) {
+            moved[nmoved].from = a->row[k];
+            moved[nmoved++].to = row;
+        } else {
+            asn1p_ioc_table_add(a, NULL);
+            k = a->rows - 1;
+        }
+        memmove(a->row + nroot + 1, a->row + nroot,
+                (k - nroot) * sizeof(a->row[0]));
+        a->row[nroot++] = row;
+    }
+    for(size_t i = 0; i < nmoved; i++) {
+        asn1p_ioc_row_add_objects(moved[i].to, moved[i].from);
+        asn1p_ioc_row_delete(moved[i].from);
+    }
+    free(moved);
+    for(size_t j = broot; j < b->rows; j++) {
+        if(!_ot_has((const asn1p_ioc_row_t *const *)a->row, a->rows,
+                    b->row[j]))
+            asn1p_ioc_table_add(a, asn1p_ioc_row_clone(b->row[j]));
+    }
+    a->root_rows = nroot;
+    a->extensible = a->extensible || b->extensible;
 }
 
 static asn1p_expr_t *
@@ -1650,7 +1717,6 @@ asn1f_row_link_table(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
         } active[1000];
         static unsigned nactive;
         asn1p_ioc_table_t *sub;
-        asn1p_ioc_table_t *both = NULL;
         unsigned d;
 
         for(d = 0; d < nactive; d++)
@@ -1677,10 +1743,13 @@ asn1f_row_link_table(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
                 field->expr_type == A1TC_CLASSFIELD_OSFS, line);
             nactive--;
         }
-        if(sub) both = _ot_combine(OSO_UNION, table, sub);
-        asn1p_ioc_table_free(table);
+        if(sub) {
+            _ot_union(table, sub);
+        } else {
+            asn1p_ioc_table_free(table);
+            table = NULL;
+        }
         asn1p_ioc_table_free(sub);
-        table = both;
     }
     free(defaulted.text);
     return table;
@@ -1748,24 +1817,24 @@ asn1f_linked_objects(arg_t *arg, asn1p_expr_t *set, const asn1p_ref_t *ref,
             break;
         }
         if(field->expr_type == A1TC_CLASSFIELD_OSFS) many = 1;
-        next = asn1p_ioc_table_new();
+        next = asn1p_ioc_table_new();    /* empty: no duplicates */
         next->extensible = table->extensible;
         for(size_t k = 0; next && k < table->rows; k++) {
             asn1p_ioc_row_t *o;
             for(o = table->row[k]; next && o; o = o->twin) {
                 asn1p_ioc_table_t *sub = asn1f_row_link_table(
                     arg, set, eclass, o, name, line, NULL);
-                asn1p_ioc_table_t *both = NULL;
                 if(sub) {
                     if(table->extensible && k >= table->root_rows) {
                         sub->extensible = 1;
                         sub->root_rows = 0;
                     }
-                    both = _ot_combine(OSO_UNION, next, sub);
+                    _ot_union(next, sub);
+                } else {
+                    asn1p_ioc_table_free(next);
+                    next = NULL;
                 }
-                asn1p_ioc_table_free(next);
                 asn1p_ioc_table_free(sub);
-                next = both;
             }
         }
         asn1p_ioc_table_free(table);
@@ -1793,6 +1862,7 @@ _objset_eval(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
     enum objset_op op;
     int seen_ext = 0;
     size_t root_at_ext = 0;
+    int own = 0;    /* acc is new rows without duplicates */
 
     /* "pn{n}" in the body of a parameterized set: the object of a
      * parameterized object assignment (X.683 9.2) takes its place */
@@ -1931,29 +2001,34 @@ _objset_eval(arg_t *arg, asn1p_expr_t *set, asn1p_expr_t *eclass,
         if(seen_ext) {
             /* the additional element set joins as additions: the root is
              * what precedes the marker, so union only of "all" rows */
-            size_t nroot = root_at_ext;
-            asn1p_ioc_table_t *prev = acc;
-            asn1p_ioc_table_t *r = asn1p_ioc_table_new();
-            for(size_t k = 0; k < nroot; k++)
-                asn1p_ioc_table_add(r, asn1p_ioc_row_clone(prev->row[k]));
-            r->root_rows = nroot;
-            for(size_t k = nroot; k < prev->rows; k++)
-                asn1p_ioc_table_add(r, asn1p_ioc_row_clone(prev->row[k]));
-            for(size_t k = 0; k < sub->rows; k++) {
-                if(!_ot_has((const asn1p_ioc_row_t *const *)r->row, r->rows,
-                            sub->row[k]))
-                    asn1p_ioc_table_add(r, asn1p_ioc_row_clone(sub->row[k]));
+            if(!own) {
+                asn1p_ioc_table_t *r = asn1p_ioc_table_new();
+                asn1p_ioc_table_append(r, acc);
+                asn1p_ioc_table_free(acc);
+                acc = r;
+                own = 1;
             }
-            r->extensible = 1;
-            asn1p_ioc_table_free(prev);
+            acc->root_rows = root_at_ext;
+            for(size_t k = 0; k < sub->rows; k++) {
+                if(!_ot_has((const asn1p_ioc_row_t *const *)acc->row,
+                            acc->rows, sub->row[k]))
+                    asn1p_ioc_table_add(acc,
+                                        asn1p_ioc_row_clone(sub->row[k]));
+            }
+            acc->extensible = 1;
             asn1p_ioc_table_free(sub);
-            acc = r;
+            continue;
+        }
+        if(op == OSO_UNION && own) {
+            _ot_union(acc, sub);
+            asn1p_ioc_table_free(sub);
             continue;
         }
         next = _ot_combine(op, acc, sub);
         asn1p_ioc_table_free(acc);
         asn1p_ioc_table_free(sub);
         acc = next;
+        own = 1;
     }
     if(seen_ext) {
         if(!acc->extensible) acc->root_rows = root_at_ext < acc->rows
@@ -2867,6 +2942,9 @@ _cv_canon(arg_t *arg, asn1p_expr_t *te, const char *p, const char *e,
             return cv_octets(p, e);
         if(cv_strict && (term->expr_type & ASN_STRING_MASK))
             return cv_cstring(p, e);
+        /* the spaces of a cstring are characters of it (X.680 12.14) */
+        if((term->expr_type & ASN_STRING_MASK) && (r = cv_cstring(p, e)))
+            return r;
         /* everything else is compared as it is written, without the spaces */
         for(; p < e; p++)
             if(!strchr(_cv_isws, *p) && _asn1f_text_add(&r, &rl, p, 1))
@@ -2887,6 +2965,12 @@ _asn1f_composite_same(arg_t *arg, asn1p_expr_t *field, const asn1p_value_t *va,
     char *ta, *tb, *ca, *cb;
     int same = -1;
     if(!ft || field->expr_type != A1TC_CLASSFIELD_FTVFS) return -1;
+    /* not one of the types below, told without a look-up for each pair of
+     * objects of a large set */
+    if(ft->expr_type == ASN_BASIC_INTEGER
+       || ft->expr_type == ASN_BASIC_OBJECT_IDENTIFIER
+       || ft->expr_type == ASN_BASIC_RELATIVE_OID)
+        return -1;
     term = WITH_MODULE(field->module ? field->module : arg->mod,
                        asn1f_find_terminal_type_ex(arg->asn, arg->ns, ft));
     if(!term) return -1;
@@ -3590,7 +3674,14 @@ _asn1f_find_literal(const uint8_t *buf, const uint8_t *bend,
  */
 static const uint8_t *
 _asn1f_skip_space(const uint8_t *p, const uint8_t *bend) {
-    while(p < bend && isspace(*p)) p++;
+    while(p < bend) {
+        /* white space and comments (X.680 12.6) only separate items */
+        const size_t n = *p == '-' || *p == '/'
+            ? _asn1f_lex_end((const char *)p, bend - p, 0) : 0;
+        if(n) p += n;
+        else if(isspace(*p)) p++;
+        else break;
+    }
     return p;
 }
 
@@ -3922,10 +4013,12 @@ _asn1f_parse_class_object_data(arg_t *arg, asn1p_expr_t *eclass,
 			DEBUG("Reference %s satisfied by %s (%d)",
 				chunk->content.token,
 				buf, p - buf);
-			/* a comment before the setting is part of its text */
-			ret = _asn1f_assign_cell_value(arg, cell,
-					_asn1f_skip_space(buf_old + written, p + written),
-					p + written, counter, NULL);
+			/* comments around the setting, spaces here, are not
+			 * part of it (X.680 12.6) */
+			const uint8_t *end = p;
+			while(end > buf && isspace(end[-1])) end--;
+			ret = _asn1f_assign_cell_value(arg, cell, buf + written,
+					end + written, counter, NULL);
 			if(ret) return ret;
 			buf = p;
 			if(newpos) *newpos = buf;
@@ -4096,8 +4189,12 @@ _asn1f_check_setting_names(arg_t *arg, struct asn1p_ioc_cell_s *cell,
         bend--;
     }
     while(p < bend) {
-        if(isspace(*p) || *p == '|' || *p == '^' || *p == '(' || *p == ')'
-           || *p == ',') {
+        const size_t at = p - buf;
+        const size_t end = _asn1f_lex_end((const char *)buf, bend - buf, at);
+        if((*p == '-' || *p == '/') && end != at) {
+            p = buf + end;  /* a comment (X.680 12.6) has no names */
+        } else if(isspace(*p) || *p == '|' || *p == '^' || *p == '('
+                  || *p == ')' || *p == ',') {
             p++;
         } else if(*p == '{') {
             /* an object written in braces (an element of an object set) */
@@ -4136,6 +4233,13 @@ _asn1f_check_setting_names(arg_t *arg, struct asn1p_ioc_cell_s *cell,
             } else {
                 name[0] = '\0';
             }
+            /* "M . name" is one reference (X.680 12.1.4, 14.1) */
+            const uint8_t *dot = _asn1f_skip_space(q, bend);
+            if(dot + 1 < bend && *dot == '.' && dot[1] != '.') {
+                p = _asn1f_skip_space(dot + 1, bend);
+                while(p < bend && (isalnum(*p) || *p == '-' || *p == '&')) p++;
+                continue;
+            }
             /* a name followed by ":" or "{" or "." belongs to a notation */
             if(name[0] && !strchr(name, '.') && name[0] != '&'
                && (is_class || (kind == SK_VALUE && p == buf && q == bend
@@ -4145,8 +4249,7 @@ _asn1f_check_setting_names(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                                     || *q == '^' || *q == ')')
                                 && (p == buf || p[-1] == ' ' || p[-1] == '|'
                                     || p[-1] == '{' || p[-1] == '(' )))) {
-                const uint8_t *r = q;
-                while(r < bend && isspace(*r)) r++;
+                const uint8_t *r = _asn1f_skip_space(q, bend);
                 if(r < bend && *r == ':') {
                     /* a CHOICE value */
                 } else if(strcmp(name, "EXCEPT") == 0
@@ -4503,24 +4606,28 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
                 if(cont) {
                     while(p < e) {
                         const uint8_t *start = p;
-                        const uint8_t *end;
+                        const uint8_t *end, *last = p;
                         int depth = 0, sq = 0;
                         while(p < e) {
+                            const size_t n = *p == '-' || *p == '/'
+                                ? _asn1f_lex_end((const char *)p, e - p, 0) : 0;
+                            if(n) { p += n; continue; }     /* a comment */
                             if(*p == '"' || *p == '\'') {
                                 uint8_t q = *p++;
                                 while(p < e && *p != q) p++;
                                 if(p < e) p++;
+                                last = p;
                                 continue;
                             }
                             if(*p == '(' || *p == '{') depth++;
                             else if((*p == ')' || *p == '}') && depth > 0) depth--;
                             else if(*p == '|' && depth == 0 && !sq) break;
+                            if(!isspace(*p)) last = p + 1;
                             p++;
                         }
-                        end = p;
                         if(p < e && *p == '|') p++;
-                        while(start < end && isspace(*start)) start++;
-                        while(end > start && isspace(end[-1])) end--;
+                        start = _asn1f_skip_space(start, last);
+                        end = last;
                         if(start < end
                            && !_asn1f_element_is_range(start, end - start)
                            && !(end - start == 3 && memcmp(start, "...", 3) == 0)) {
@@ -4582,8 +4689,11 @@ _asn1f_check_setting_only(arg_t *arg, struct asn1p_ioc_cell_s *cell,
     /* (a value set field: "{obj.&Set}" reads it too) */
     if((cell->field->expr_type == A1TC_CLASSFIELD_VTVFS
         || cell->field->expr_type == A1TC_CLASSFIELD_OFS
-        || cell->field->expr_type == A1TC_CLASSFIELD_FTVSFS) && !cell->setting)
+        || cell->field->expr_type == A1TC_CLASSFIELD_FTVSFS) && !cell->setting) {
         cell->setting = strndup((const char *)buf, bend - buf);
+        free(cell->canon);
+        cell->canon = _asn1f_canonical_text(cell->setting);
+    }
     /* what "obj.&o" and "Set.&Os" take (X.681 15) */
     if(cell->field->expr_type == A1TC_CLASSFIELD_OFS
        || cell->field->expr_type == A1TC_CLASSFIELD_OSFS) {
@@ -4860,6 +4970,13 @@ _asn1f_assign_unmarked(arg_t *arg, struct asn1p_ioc_cell_s *cell,
 		/* names are made of the text as written (ASN1F_BODY_VALUE) */
 		_asn1f_unmark_body_values(NULL, mivr);
 		_asn1f_unmark_body_types(NULL, mivr, 1);
+		/* without its comments: they are not part of the type */
+		if(expr->Identifier == mivr) {
+			_asn1f_blank_comments(mivr);
+			/* compared with those of other objects */
+			free(cell->canon);
+			cell->canon = _asn1f_canonical_text(mivr);
+		}
 		/* the value of the module of the body (X.683 9.8), by its type */
 		if(cell->field->expr_type == A1TC_CLASSFIELD_FTVFS)
 			asn1f_resolve_body_setting(arg, type_expr, expr->value);
@@ -6229,6 +6346,59 @@ static char *
 _asn1f_unglue_names(arg_t *arg, asn1p_expr_t *pset, asn1p_module_t *pmod,
                     const char *t, size_t len) {
     return _asn1f_unglue(arg, pset, pmod, t, len);
+}
+
+/*
+ * Each comment of the text becomes one space (X.680 12.6.1: a comment has no
+ * syntactic significance), for a text which names a type. Strings stay.
+ */
+static void
+_asn1f_blank_comments(char *t) {
+    const size_t len = strlen(t);
+    size_t i = 0, o = 0;
+    while(i < len) {
+        size_t j = _asn1f_lex_end(t, len, i);
+        if(j == i) {
+            t[o++] = t[i++];
+        } else if(t[i] == '"' || t[i] == '\'') {
+            while(i < j) t[o++] = t[i++];
+        } else {
+            t[o++] = ' ';
+            i = j;
+        }
+    }
+    t[o] = '\0';
+}
+
+/*
+ * The text without comments, with one space where white space or comments
+ * stand between two words (X.680 12.1.4 to 12.1.6, 12.6.1) and none
+ * elsewhere. What is in quotes stays. free() the result.
+ */
+static char *
+_asn1f_canonical_text(const char *t) {
+    const size_t len = strlen(t);
+    char *out = malloc(len + 1);
+    size_t i = 0, o = 0;
+    int gap = 0;
+    assert(out);
+    while(i < len) {
+        const unsigned char c = t[i];
+        size_t j = _asn1f_lex_end(t, len, i);
+        if(isspace(c) || (j != i && c != '"' && c != '\'')) {
+            i = j != i ? j : i + 1;
+            gap = 1;
+            continue;
+        }
+        if(gap && o && (isalnum((unsigned char)out[o - 1]) || out[o - 1] == '-')
+           && (isalnum(c) || c == '-'))
+            out[o++] = ' ';
+        gap = 0;
+        if(j == i) j = i + 1;
+        while(i < j) out[o++] = t[i++];
+    }
+    out[o] = '\0';
+    return out;
 }
 
 /* The braces after this word list identifiers (X.680 19, 20, 22, 25, 29) */
@@ -8137,14 +8307,17 @@ _asn1f_mark_defaults(arg_t *arg, const asn1p_expr_t *pset,
 
 /*
  * What is before the name at "at" of a body: ASN1F_PLACE_* of the token
- * before it.  Comments and strings are no tokens here.
+ * before it.  Comments and strings are no tokens here. "scan" is where the
+ * last call on this body left off (zero at first): the names of a large set
+ * are asked for in order, and the body is read once.
  */
 int
-asn1f_dummy_place(const char *body, size_t at) {
-    char lists[64];         /* per brace: of a SEQUENCE, SET or CHOICE */
-    size_t i = 0, j, w = 0, wl = 0;     /* the last word */
-    char last = 0, before = 0;          /* tokens: 'w' for a word */
-    int depth = 0, place = 0;
+asn1f_dummy_place(struct asn1f_place_scan *scan, const char *body,
+                  size_t at) {
+    char *lists = scan->lists;  /* per brace: of a SEQUENCE, SET or CHOICE */
+    size_t i = scan->i, j, w = scan->w, wl = scan->wl;  /* the last word */
+    char last = scan->last, before = scan->before; /* tokens: 'w': a word */
+    int depth = scan->depth, place = 0;
 
     while(i < at) {
         j = _asn1f_lex_end(body, at + 1, i);
@@ -8164,7 +8337,7 @@ asn1f_dummy_place(const char *body, size_t at) {
             wl = j - i;
             last = 'w';
         } else if(last == '{') {
-            if(depth < (int)sizeof(lists))
+            if(depth < (int)sizeof(scan->lists))
                 lists[depth] = before == 'w'
                     && ((wl == 3 && !memcmp(body + w, "SET", wl))
                         || (wl == 6 && !memcmp(body + w, "CHOICE", wl))
@@ -8175,6 +8348,12 @@ asn1f_dummy_place(const char *body, size_t at) {
         }
         i = j;
     }
+    scan->i = i;
+    scan->w = w;
+    scan->wl = wl;
+    scan->last = last;
+    scan->before = before;
+    scan->depth = depth;
     if(last == ']') place |= ASN1F_PLACE_TAG;
     if(last == '{' || last == ',') place |= ASN1F_PLACE_ACTUAL;
     if(last == 'w' && wl == 8 && !memcmp(body + w, "IMPLICIT", wl))
@@ -8183,7 +8362,7 @@ asn1f_dummy_place(const char *body, size_t at) {
         place |= ASN1F_PLACE_NAME;
         /* "[[ 2: name Type": a group with a version number */
         if(before && strchr("{,[:", before) && depth > 0
-           && depth <= (int)sizeof(lists) && lists[depth - 1])
+           && depth <= (int)sizeof(scan->lists) && lists[depth - 1])
             place |= ASN1F_PLACE_COMPONENT;
     }
     return place;
@@ -8205,6 +8384,7 @@ _asn1f_mark_dummies(arg_t *arg, const asn1p_expr_t *pset,
         & (MSF_IMPLICIT_TAGS | MSF_AUTOMATIC_TAGS);
     abuf *ab = abuf_new();
     size_t i = 0, j;
+    struct asn1f_place_scan scan = {{0}, 0, 0, 0, 0, 0, 0};
     char *out;
 
     while(i < blen) {
@@ -8223,7 +8403,7 @@ _asn1f_mark_dummies(arg_t *arg, const asn1p_expr_t *pset,
                        || strncmp(p->argument, body + i, j - i)
                        || (e < blen && body[e] == '.'))
                         continue;
-                    const int place = asn1f_dummy_place(body, i);
+                    const int place = asn1f_dummy_place(&scan, body, i);
                     const char *a = actual[k];
                     while(isspace((unsigned char)*a)) a++;
                     /*

@@ -1,0 +1,65 @@
+
+-- OK: Everything is fine
+
+-- X.681 12.8, 12.9; X.682 10.19 to 10.21: with a relation which names no
+-- UNIQUE field of a closed object set, a selected object with an extensible
+-- linked set permits any type, and other selected objects only theirs.
+
+ModuleClosedSetExtensibleLink DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	ERR ::= CLASS { &code INTEGER UNIQUE, &Par } WITH SYNTAX { &Par CODE &code }
+	OP ::= CLASS { &id INTEGER, &ver INTEGER, &w INTEGER OPTIONAL,
+		&Errs ERR } WITH SYNTAX { ID &id VER &ver [W &w] ERRS &Errs }
+
+	Nums ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2} }
+	Text ERR ::= { {UTF8String CODE 3} }
+	Open ERR ::= { {UTF8String CODE 3}, ... }
+	All ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2} | {UTF8String CODE 3} }
+
+	Mixed OP ::= { {ID 1 VER 1 ERRS {Nums}} | {ID 2 VER 1 ERRS {Open}} }
+	Both OP ::= { {ID 1 VER 1 ERRS {All}} | {ID 2 VER 1 ERRS {All}} }
+	Part OP ::= { {ID 1 VER 1 ERRS {Text}} | {ID 2 VER 1 ERRS {Text}} |
+		{ID 2 VER 1 ERRS {Open}} }
+
+	-- the first relation
+	First ::= SEQUENCE {
+		id	OP.&id ({Mixed}),
+		v	OP.&Errs.&Par ({Mixed}{@id})
+	}
+
+	-- a further one
+	Further ::= SEQUENCE {
+		id	OP.&id ({Both}),
+		v	OP.&Errs.&Par ({Both}{@id}) ({Part}{@id})
+	}
+
+	-- two referenced components
+	Two ::= SEQUENCE {
+		id	OP.&id ({Both}),
+		ver	OP.&ver ({Both}),
+		v	OP.&Errs.&Par ({Both}{@id,@ver}) ({Part}{@id,@ver})
+	}
+	-- value fields, of the class and behind the link
+	Wide OP ::= { {ID 1 VER 1 W 10 ERRS {Nums}} |
+		{ID 2 VER 1 W 20 ERRS {Open}} }
+
+	Fields ::= SEQUENCE {
+		id	OP.&id ({Wide}),
+		w	OP.&w ({Wide}{@id}) OPTIONAL,
+		c	OP.&Errs.&code ({Wide}{@id}) OPTIONAL
+	}
+	-- a referenced value which is itself of the linked set: another object
+	-- of that set may have any
+	SUB ::= CLASS { &code INTEGER UNIQUE, &v INTEGER }
+	HOLD ::= CLASS { &id INTEGER, &Subs SUB } WITH SYNTAX { ID &id SUBS &Subs }
+	Holds HOLD ::= { {ID 4 SUBS {{&code 1, &v 10}, ...}} |
+		{ID 1 SUBS {{&code 2, &v 20}}} }
+
+	Deep ::= SEQUENCE {
+		id	HOLD.&id ({Holds}) ({Holds}),
+		a	HOLD.&Subs.&code ({Holds}{@id}) ({Holds}{@id}),
+		w	HOLD.&Subs.&v ({Holds}{@id,@a}) ({Holds}{@id,@a}) OPTIONAL,
+		x	HOLD.&Subs.&v ({Holds}{@a}) ({Holds}{@a}) OPTIONAL
+	}
+
+END

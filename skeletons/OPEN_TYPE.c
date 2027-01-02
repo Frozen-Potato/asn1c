@@ -223,6 +223,72 @@ open_type_tried(asn_type_rows_f *rows, const asn_TYPE_descriptor_t *td,
     }
 }
 
+static int
+open_type_row_keeps(const asn_table_check_t *tc, const asn_TYPE_descriptor_t *td,
+                    const void *holder, const asn_TYPE_member_t *elm,
+                    asn_type_selector_result_t first, unsigned row) {
+    unsigned alternatives = tc->alternatives & ~ASN_TABLE_OTHER;
+    unsigned alt;
+
+    if(!row || row > tc->rows) return 1;
+    if(tc->allowed[alternatives * tc->rows + row - 1]) return 1;
+    /* a listed type which the identifier does not select */
+    for(alt = 1; alt <= alternatives; alt++)
+        if(tc->allowed[(alt - 1) * tc->rows + row - 1]
+           && !OPEN_TYPE_row_selected(td, holder, elm, first, alt))
+            return 1;
+    return 0;
+}
+
+/*
+ * Whether the further table constraint may permit the <T>_PR_unknown value of
+ * a known identifier: it has a type which none of the listed types selected by
+ * the identifier is (the value itself cannot be compared). An unknown
+ * identifier, and what is not known here, limit nothing.
+ */
+static int
+open_type_keeps(const asn_table_check_t *tc, const asn_TYPE_descriptor_t *td,
+                const void *holder, const asn_TYPE_member_t *elm) {
+    asn_type_selector_result_t first, selected = {0, 0, 0, 0, 0, 0};
+    unsigned row = 1;
+
+    if(!(tc->alternatives & ASN_TABLE_OTHER) || !holder || !elm->type_selector
+       || !OPEN_TYPE_has_unknown(elm->type))
+        return 1;
+    first = elm->type_selector(td, holder);
+    if(!first.presence_index
+       || first.presence_index >= elm->type->elements_count)
+        return 1;
+    if(tc->selector) {
+        selected = tc->selector(td, holder);
+        if(selected.id_absent || selected.late
+           || selected.value_cmp == asn_any_permitted_value)
+            return 1;
+        if(selected.value_cmp == asn_no_permitted_value) return 0;
+        row = selected.presence_index;
+    }
+    if(open_type_row_keeps(tc, td, holder, elm, first, row)) return 1;
+    if(tc->selector && OPEN_TYPE_rows(tc->key)) {
+        asn_type_rows_f *rows = OPEN_TYPE_rows(tc->key);
+        size_t next = 0;
+        while((row = rows(td, holder, &next).presence_index))
+            if(open_type_row_keeps(tc, td, holder, elm, first, row)) return 1;
+    }
+    return 0;
+}
+
+/* Whether the further table constraints may permit a value kept as received */
+static int
+open_type_may_keep(const asn_TYPE_descriptor_t *td, const void *holder,
+                   const asn_TYPE_member_t *elm) {
+    const asn_table_check_t *tc =
+        asn_table_checks(elm->encoding_constraints.ioc_key);
+
+    for(; tc && (tc->selector || tc->allowed); tc++)
+        if(!open_type_keeps(tc, td, holder, elm)) return 0;
+    return 1;
+}
+
 /* Whether the decoded value satisfies what can be checked of it here */
 static int
 open_type_fits(const asn_TYPE_descriptor_t *td, const void *sptr,
@@ -316,7 +382,9 @@ OPEN_TYPE_try_rows(const asn_codec_ctx_t *opt_codec_ctx,
     }
 
     if(!decoded.presence_index) {
-        if(!unlisted.presence_index) return failed;
+        /* nor for one which a further table constraint excludes */
+        if(!unlisted.presence_index || !open_type_may_keep(td, holder, elm))
+            return failed;
 #ifndef ASN_DISABLE_PER_SUPPORT
         if(pd) *pd = start;
 #endif
@@ -887,6 +955,7 @@ OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
         unsigned alt = tc->allowed
                            ? CHOICE_variant_get_presence(elm->type, memb_ptr)
                            : 0;
+        unsigned alternatives = tc->alternatives & ~ASN_TABLE_OTHER;
         unsigned row = 0;
 
         if(tc->selector) {
@@ -916,11 +985,15 @@ OPEN_TYPE_check_tables(const asn_TYPE_descriptor_t *td, const void *holder,
             /* what is not known (no row, the unknown alternative) cannot
              * be compared */
             if(!tc->selector) row = 1;
-            if(!alt || alt > tc->alternatives || !row || row > tc->rows
+            if(alt > alternatives
+               && !open_type_keeps(tc, td, holder, elm)) {
+                /* refused below */
+            } else if(!alt || alt > alternatives || !row || row > tc->rows
                || OPEN_TYPE_row_allows(tc, elm, memb_ptr, alt, row))
                 continue;
             /* another selected row may allow it (X.682 10.19, 10.20) */
-            if(tc->selector && OPEN_TYPE_rows(tc->key)) {
+            if(alt <= alternatives && tc->selector
+               && OPEN_TYPE_rows(tc->key)) {
                 asn_type_rows_f *rows = OPEN_TYPE_rows(tc->key);
                 size_t next = 0;
                 do {

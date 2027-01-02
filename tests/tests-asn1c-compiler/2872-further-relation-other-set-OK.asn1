@@ -1,0 +1,16 @@
+
+-- OK: Everything is fine
+
+-- X.682 10.15: a further component relation names a component which its
+-- object set does not constrain. Parsed only: code generation refuses it
+-- (check-relation-sets.sh).
+
+ModuleFurtherRelationOtherSet DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	CL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+	S CL ::= { {ID 1 T INTEGER} | {ID 2 T BOOLEAN} }
+	S2 CL ::= { {ID 1 T INTEGER} }
+
+	T ::= SEQUENCE { id CL.&id ({S}), v CL.&T ({S}{@id}) ({S2}{@id}) }
+
+END

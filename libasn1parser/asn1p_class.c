@@ -131,6 +131,8 @@ asn1p_ioc_row_clone(asn1p_ioc_row_t *src) {
 		row->column[i].link_unique = src->column[i].link_unique;
 		if(src->column[i].setting)
 			row->column[i].setting = strdup(src->column[i].setting);
+		if(src->column[i].canon)
+			row->column[i].canon = strdup(src->column[i].canon);
 	}
 	for(size_t i = 0; i < src->columns; i++) {
 		const struct asn1p_ioc_link_s *link;
@@ -203,6 +205,7 @@ asn1p_ioc_row_delete(asn1p_ioc_row_t *row) {
 				}
 				asn1p_expr_free(row->column[i].value);
 				free(row->column[i].setting);
+				free(row->column[i].canon);
 				while(row->column[i].links) {
 					struct asn1p_ioc_link_s *link
 						= row->column[i].links;
@@ -218,11 +221,46 @@ asn1p_ioc_row_delete(asn1p_ioc_row_t *row) {
 }
 
 int
+asn1p_ioc_cell_same_text(const struct asn1p_ioc_cell_s *a,
+                         const struct asn1p_ioc_cell_s *b) {
+    asn1p_expr_t other;
+    if(!a->canon || !b->canon || strcmp(a->canon, b->canon)) return 0;
+    if(!a->value || !b->value) return !a->value && !b->value;
+    /* the name of an inline type is its text as written: all else counts */
+    other = *b->value;
+    other.Identifier = a->value->Identifier;
+    return asn1p_expr_compare(a->value, &other) == 0;
+}
+
+/*
+ * A quick "not the same": one field has two different numbers. Large object
+ * sets compare every row with many others.
+ */
+int
+asn1p_ioc_row_numbers_differ(const asn1p_ioc_row_t *a,
+                             const asn1p_ioc_row_t *b) {
+    if(a->columns != b->columns) return 0;
+    for(size_t i = 0; i < a->columns; i++) {
+        const asn1p_expr_t *va = a->column[i].value;
+        const asn1p_expr_t *vb = b->column[i].value;
+        if(va && vb && va->value && vb->value
+           && va->value->type == ATV_INTEGER
+           && vb->value->type == ATV_INTEGER
+           && va->value->value.v_integer != vb->value->value.v_integer)
+            return 1;
+    }
+    return 0;
+}
+
+int
 asn1p_ioc_row_match(const asn1p_ioc_row_t *a, const asn1p_ioc_row_t *b) {
     assert(a && b);
 
     if(a->columns != b->columns)
         return -1;  /* Bad! */
+
+    if(asn1p_ioc_row_numbers_differ(a, b))
+        return 1;   /* Not match */
 
     for(size_t i = 0; i < a->columns; i++) {
         assert(a->column[i].field);
@@ -238,14 +276,16 @@ asn1p_ioc_row_match(const asn1p_ioc_row_t *a, const asn1p_ioc_row_t *b) {
         }
         if(a->column[i].value && b->column[i].value) {
             if(asn1p_expr_compare(a->column[i].value, b->column[i].value)
-               != 0) {
+               != 0
+               && !asn1p_ioc_cell_same_text(&a->column[i], &b->column[i])) {
                 return 1;   /* Not match */
             }
         }
         /* value sets kept as text */
         if(!a->column[i].value && !b->column[i].value) {
             const char *s = a->column[i].setting, *t = b->column[i].setting;
-            if((s || t) && (!s || !t || strcmp(s, t)))
+            if((s || t) && (!s || !t || strcmp(s, t))
+               && !asn1p_ioc_cell_same_text(&a->column[i], &b->column[i]))
                 return 1;
         }
     }

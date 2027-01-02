@@ -1,0 +1,51 @@
+-- Rows 1074 and 1075: with -fopen-type-unknown, which values are the
+-- Unknown alternative (the module of test 2871, without the senders).
+ModuleUnlistedTables DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+ERR ::= CLASS { &code INTEGER UNIQUE, &Par } WITH SYNTAX { &Par CODE &code }
+	OP ::= CLASS { &id INTEGER UNIQUE, &Errs ERR } WITH SYNTAX { ID &id ERRS &Errs }
+
+	Open ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2}, ... }
+	Shut ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2} }
+	Text ERR ::= { {INTEGER CODE 1} | {UTF8String CODE 3} }
+
+	Ops OP ::= { {ID 1 ERRS {Open}} | {ID 2 ERRS {Shut}}, ... }
+	-- a second relation which permits another type for id 1
+	Wide OP ::= { {ID 1 ERRS {Open}} | {ID 2 ERRS {Open}}, ... }
+	-- a second relation which does not know id 1, and is extensible
+	Away OP ::= { {ID 5 ERRS {Shut}}, ... }
+	-- a second simple table which lists a type of no object of Ops
+	More OP ::= { {ID 1 ERRS {Text}} | {ID 2 ERRS {Shut}} }
+	-- constraints which permit no other type for id 1
+	Narrow OP ::= { {ID 1 ERRS {Shut}} | {ID 2 ERRS {Shut}} }
+
+
+
+	Linked ::= SEQUENCE {
+		id	OP.&id ({Ops}) ({Wide}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({Wide})
+	}
+	Related ::= SEQUENCE {
+		id	OP.&id ({Ops}) ({Wide}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id})
+	}
+	Listed ::= SEQUENCE {
+		id	OP.&id ({Ops}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({Narrow})
+	}
+
+	-- a relation which names no UNIQUE field (X.681 12.9)
+	CL ::= CLASS { &key INTEGER UNIQUE, &group INTEGER, &T }
+		WITH SYNTAX { KEY &key G &group T &T }
+	Grp CL ::= { {KEY 1 G 1 T INTEGER} | {KEY 2 G 1 T BOOLEAN} |
+		{KEY 3 G 2 T INTEGER}, ... }
+	Fix CL ::= { {KEY 1 G 1 T INTEGER} | {KEY 2 G 1 T BOOLEAN} |
+		{KEY 3 G 2 T INTEGER} }
+
+
+	ByGroup ::= SEQUENCE {
+		id	CL.&group ({Grp}),
+		v	CL.&T ({Grp}{@id})
+	}
+
+END

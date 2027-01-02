@@ -1,0 +1,183 @@
+
+-- OK: Everything is fine
+
+-- With -fopen-type-unknown, a value that no listed type decodes is kept
+-- where every table constraint of the component may permit it (X.681 12.5,
+-- 12.9; X.682 10.19 to 10.21), also behind a further constraint, and with an
+-- extensible set whose relation names no UNIQUE field.
+
+ModuleOpenTypeUnlistedTables
+	{ iso org(3) dod(6) internet(1) private(4) enterprise(1)
+		spelio(9363) software(1) asn1c(5) test(1) 2871 }
+	DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+	ERR ::= CLASS { &code INTEGER UNIQUE, &Par } WITH SYNTAX { &Par CODE &code }
+	OP ::= CLASS { &id INTEGER UNIQUE, &Errs ERR } WITH SYNTAX { ID &id ERRS &Errs }
+
+	Open ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2}, ... }
+	Shut ERR ::= { {INTEGER CODE 1} | {BOOLEAN CODE 2} }
+	Text ERR ::= { {INTEGER CODE 1} | {UTF8String CODE 3} }
+
+	Ops OP ::= { {ID 1 ERRS {Open}} | {ID 2 ERRS {Shut}}, ... }
+	-- a second relation which permits another type for id 1
+	Wide OP ::= { {ID 1 ERRS {Open}} | {ID 2 ERRS {Open}}, ... }
+	-- a second relation which does not know id 1, and is extensible
+	Away OP ::= { {ID 5 ERRS {Shut}}, ... }
+	-- a second simple table which lists a type of no object of Ops
+	More OP ::= { {ID 1 ERRS {Text}} | {ID 2 ERRS {Shut}} }
+	-- constraints which permit no other type for id 1
+	Narrow OP ::= { {ID 1 ERRS {Shut}} | {ID 2 ERRS {Shut}} }
+
+
+	TwoRel ::= SEQUENCE {
+		id	OP.&id ({Ops}) ({Wide}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}),
+		o	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) OPTIONAL,
+		l	SEQUENCE OF OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}),
+		...,
+		[[	g	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) OPTIONAL ]]
+	}
+
+	TwoSet ::= SET {
+		id	OP.&id ({Ops}) ({Wide}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}),
+		o	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) OPTIONAL,
+		l	SEQUENCE OF OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}),
+		...,
+		[[	g	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) OPTIONAL ]]
+	}
+
+	Simple ::= SEQUENCE {
+		id	OP.&id ({Ops}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({More}),
+		o	OP.&Errs.&Par ({Ops}{@id}) ({More}) OPTIONAL,
+		l	SEQUENCE OF OP.&Errs.&Par ({Ops}{@id}) ({More}),
+		...,
+		[[	g	OP.&Errs.&Par ({Ops}{@id}) ({More}) OPTIONAL ]]
+	}
+
+	Linked ::= SEQUENCE {
+		id	OP.&id ({Ops}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({Wide}),
+		o	OP.&Errs.&Par ({Ops}{@id}) ({Wide}) OPTIONAL,
+		l	SEQUENCE OF OP.&Errs.&Par ({Ops}{@id}) ({Wide}),
+		...,
+		[[	g	OP.&Errs.&Par ({Ops}{@id}) ({Wide}) OPTIONAL ]]
+	}
+
+	Three ::= SEQUENCE {
+		id	OP.&id ({Ops}) ({Wide}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) ({More}),
+		o	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) ({More}) OPTIONAL,
+		l	SEQUENCE OF OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) ({More}),
+		...,
+		[[	g	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) ({More}) OPTIONAL ]]
+	}
+
+	Closed ::= SEQUENCE {
+		id	OP.&id ({Ops}) ({Narrow}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({Narrow}{@id}),
+		o	OP.&Errs.&Par ({Ops}{@id}) ({Narrow}{@id}) OPTIONAL,
+		l	SEQUENCE OF OP.&Errs.&Par ({Ops}{@id}) ({Narrow}{@id}),
+		...,
+		[[	g	OP.&Errs.&Par ({Ops}{@id}) ({Narrow}{@id}) OPTIONAL ]]
+	}
+
+	Listed ::= SEQUENCE {
+		id	OP.&id ({Ops}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({Narrow}),
+		o	OP.&Errs.&Par ({Ops}{@id}) ({Narrow}) OPTIONAL,
+		l	SEQUENCE OF OP.&Errs.&Par ({Ops}{@id}) ({Narrow}),
+		...,
+		[[	g	OP.&Errs.&Par ({Ops}{@id}) ({Narrow}) OPTIONAL ]]
+	}
+
+	Third ::= SEQUENCE {
+		id	OP.&id ({Ops}) ({Wide}),
+		v	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) ({Narrow}),
+		o	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) ({Narrow}) OPTIONAL,
+		l	SEQUENCE OF OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) ({Narrow}),
+		...,
+		[[	g	OP.&Errs.&Par ({Ops}{@id}) ({Wide}{@id}) ({Narrow}) OPTIONAL ]]
+	}
+
+	-- a relation which names no UNIQUE field (X.681 12.9)
+	CL ::= CLASS { &key INTEGER UNIQUE, &group INTEGER, &T }
+		WITH SYNTAX { KEY &key G &group T &T }
+	Grp CL ::= { {KEY 1 G 1 T INTEGER} | {KEY 2 G 1 T BOOLEAN} |
+		{KEY 3 G 2 T INTEGER}, ... }
+	Fix CL ::= { {KEY 1 G 1 T INTEGER} | {KEY 2 G 1 T BOOLEAN} |
+		{KEY 3 G 2 T INTEGER} }
+
+	ByGroup ::= SEQUENCE {
+		id	CL.&group ({Grp}),
+		v	CL.&T ({Grp}{@id}),
+		o	CL.&T ({Grp}{@id}) OPTIONAL,
+		l	SEQUENCE OF CL.&T ({Grp}{@id}),
+		...,
+		[[	g	CL.&T ({Grp}{@id}) OPTIONAL ]]
+	}
+
+	-- the same with a further constraint which permits a type that no object
+	-- of the group has: a simple one and a relation
+	More1 CL ::= { {KEY 1 G 1 T INTEGER} | {KEY 4 G 4 T UTF8String} }
+	Rel1 CL ::= { {KEY 4 G 1 T UTF8String} }
+
+	ByGroupMore ::= SEQUENCE {
+		id	CL.&group ({Grp}),
+		v	CL.&T ({Grp}{@id}) ({More1}),
+		o	CL.&T ({Grp}{@id}) ({More1}) OPTIONAL,
+		l	SEQUENCE OF CL.&T ({Grp}{@id}) ({More1}),
+		...,
+		[[	g	CL.&T ({Grp}{@id}) ({More1}) OPTIONAL ]]
+	}
+
+	ByGroupRel ::= SEQUENCE {
+		id	CL.&group ({Grp}) ({Rel1}),
+		v	CL.&T ({Grp}{@id}) ({Rel1}{@id}),
+		o	CL.&T ({Grp}{@id}) ({Rel1}{@id}) OPTIONAL,
+		l	SEQUENCE OF CL.&T ({Grp}{@id}) ({Rel1}{@id}),
+		...,
+		[[	g	CL.&T ({Grp}{@id}) ({Rel1}{@id}) OPTIONAL ]]
+	}
+
+	Sealed ::= SEQUENCE {
+		id	CL.&group ({Fix}),
+		v	CL.&T ({Fix}{@id}),
+		o	CL.&T ({Fix}{@id}) OPTIONAL,
+		l	SEQUENCE OF CL.&T ({Fix}{@id}),
+		...,
+		[[	g	CL.&T ({Fix}{@id}) OPTIONAL ]]
+	}
+
+	ByKey ::= SEQUENCE {
+		key	CL.&key ({Grp}),
+		grp	CL.&group ({Grp}),
+		v	CL.&T ({Grp}{@grp,@key})
+	}
+
+	-- what the sender writes: the same encodings
+	Other ::= SEQUENCE { x INTEGER, y INTEGER }
+
+	SENDCL ::= CLASS { &id INTEGER UNIQUE, &T } WITH SYNTAX { ID &id T &T }
+	Sent SENDCL ::= { {ID 1 T Other} | {ID 2 T Other} | {ID 9 T Other} }
+
+	Send ::= SEQUENCE {
+		id	SENDCL.&id ({Sent}),
+		v	SENDCL.&T ({Sent}{@id}),
+		o	SENDCL.&T ({Sent}{@id}) OPTIONAL,
+		l	SEQUENCE OF SENDCL.&T ({Sent}{@id}),
+		...,
+		[[	g	SENDCL.&T ({Sent}{@id}) OPTIONAL ]]
+	}
+
+	SendSet ::= SET {
+		id	SENDCL.&id ({Sent}),
+		v	SENDCL.&T ({Sent}{@id}),
+		o	SENDCL.&T ({Sent}{@id}) OPTIONAL,
+		l	SEQUENCE OF SENDCL.&T ({Sent}{@id}),
+		...,
+		[[	g	SENDCL.&T ({Sent}{@id}) OPTIONAL ]]
+	}
+
+END

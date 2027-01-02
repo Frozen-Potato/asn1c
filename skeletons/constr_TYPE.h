@@ -301,6 +301,13 @@ typedef struct asn_table_check_s {
 #define ASN_TABLE_FILL 0x80000000u
 
 /*
+ * In asn_table_check_t.alternatives, -fopen-type-unknown: one more entry per
+ * row follows allowed[], whether the row has a type which is no alternative.
+ * Without it a value kept as received is not judged.
+ */
+#define ASN_TABLE_OTHER 0x80000000u
+
+/*
  * Generalized functions for dealing with the speciic type.
  * May be directly invoked by applications.
  */
